@@ -71,7 +71,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$') { throw 'Use a preview tag such as v1.0.0-preview.1' }
-          $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('','/') } | Sort-Object)
+          $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('\','/') } | Sort-Object)
           $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
           if (Compare-Object $actual $expected) { throw 'Distribution must contain exactly two EXEs and one Access database' }
           $packageRoot = Join-Path $env:RUNNER_TEMP 'EzEizo-release'
