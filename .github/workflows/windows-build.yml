@@ -52,7 +52,7 @@ jobs:
           $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
           $env:EZEIZO_SMOKE_LOG = Join-Path (Resolve-Path output/smoke).Path 'failure.log'
           & dist/Metis.exe --smoke
-          if ($LASTEXITCODE -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed" }
+          if ($LASTEXITCODE -ne 0) { Write-Host "Smoke log exists: $(Test-Path $env:EZEIZO_SMOKE_LOG)"; if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed" }
           & dist/Technician.exe --smoke
           if ($LASTEXITCODE -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed" }
       - name: Verify three-file distribution
