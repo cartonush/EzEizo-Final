@@ -102,7 +102,7 @@ export function gate(role) {
   const panel = document.createElement("section");
   panel.className = "card auth-card";
   panel.hidden = true;
-  panel.innerHTML = '<h2>כניסה למערכת</h2><p>התחבר לחשבון שלך.</p><form><label class="input-field">דואר אלקטרוני<input type="email" required autocomplete="username"></label><label class="input-field">סיסמה<input type="password" required autocomplete="current-password"></label><button class="primary-button" type="submit">התחבר</button></form><p class="copy-status" role="status" aria-live="polite">בודק התחברות…</p>';
+  panel.innerHTML = '<h2>כניסה למערכת</h2><p>התחבר עם המספר האישי והסיסמה שלך. בהפעלה הראשונה של מטיס, המספר והסיסמה שתזין ייצרו את חשבון המטיס.</p><form><label class="input-field">מספר אישי<input name="personalNumber" type="text" inputmode="numeric" pattern="[1-9][0-9]{6}" minlength="7" maxlength="7" required autocomplete="username"></label><label class="input-field">סיסמה · 7 תווים<input name="password" type="password" minlength="7" maxlength="7" required autocomplete="current-password"></label><button class="primary-button" type="submit">התחבר</button></form><p class="copy-status" role="status" aria-live="polite">בודק התחברות…</p>';
   main.before(panel);
   const status = panel.querySelector('[role="status"]');
   const help = document.createElement("div");
@@ -135,17 +135,17 @@ export function gate(role) {
     panel.hidden = false; help.hidden = true;
     const loginForm = panel.querySelector("form"); loginForm.hidden = true;
     panel.querySelector("h2").textContent = "בחירת סיסמה חדשה";
-    status.textContent = "נכנסת עם סיסמה זמנית. בחר סיסמה חדשה בת 8 ספרות.";
+    status.textContent = "נכנסת עם סיסמה זמנית. בחר סיסמה חדשה בת 7 תווים.";
     delete status.dataset.state;
     let form = panel.querySelector("#password-change-form");
     if (!form) {
       form = document.createElement("form"); form.id = "password-change-form";
-      form.innerHTML = '<label class="input-field">סיסמה חדשה<input name="password" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="new-password"></label><label class="input-field">אימות סיסמה<input name="confirm" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="new-password"></label><button class="primary-button" type="submit">שמור סיסמה חדשה</button><button class="secondary-button" type="button" id="password-change-logout">החלף משתמש</button>';
+      form.innerHTML = '<label class="input-field">סיסמה חדשה · 7 תווים<input name="password" type="password" minlength="7" maxlength="7" required autocomplete="new-password"></label><label class="input-field">אימות סיסמה<input name="confirm" type="password" minlength="7" maxlength="7" required autocomplete="new-password"></label><button class="primary-button" type="submit">שמור סיסמה חדשה</button><button class="secondary-button" type="button" id="password-change-logout">החלף משתמש</button>';
       form.querySelector("#password-change-logout").addEventListener("click", () => signOut(auth));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const password = form.elements.password.value;
-        if (!/^[0-9]{8}$/.test(password) || password !== form.elements.confirm.value) { status.textContent = "הסיסמאות צריכות להיות זהות ולהכיל בדיוק 8 ספרות."; status.dataset.state = "error"; return; }
+        if (password.length !== 7 || password !== form.elements.confirm.value) { status.textContent = "הסיסמאות צריכות להיות זהות ולהכיל בדיוק 7 תווים."; status.dataset.state = "error"; return; }
         form.querySelector("button").disabled = true;
         try { await completeTemporaryPassword(password); status.textContent = "הסיסמה הוחלפה. טוען את המערכת…"; location.reload(); }
         catch (error) { status.textContent = `לא ניתן לשנות סיסמה: ${error.message}`; status.dataset.state = "error"; form.querySelector("button").disabled = false; }
@@ -159,7 +159,7 @@ export function gate(role) {
     status.textContent = "מתחבר…";
     delete status.dataset.state;
     try {
-      await signInWithEmailAndPassword(auth, panel.querySelector('[type="email"]').value.trim(), panel.querySelector('[type="password"]').value);
+      await signInWithEmailAndPassword(auth, panel.querySelector('[name="personalNumber"]').value.trim(), panel.querySelector('[name="password"]').value);
       if (status.textContent === "מתחבר…") status.textContent = "ההזדהות הצליחה. בודק הרשאות Firestore…";
     } catch (error) {
       status.textContent = error.code === "auth/invalid-credential" ? "הפרטים אינם נכונים." : `ההתחברות נכשלה: ${error.code || error.message}`;
@@ -576,13 +576,13 @@ export async function reopenKeyLoad(id, managerUid) {
 
 export async function createTechnician(name, email, password, personalNumber, profile = {}) {
   if (!/^[1-9][0-9]{6}$/.test(personalNumber)) throw new Error("מספר אישי חייב להכיל שבע ספרות ולהתחיל בספרה שאינה 0.");
-  if (!/^[0-9]{8}$/.test(password)) throw new Error("הסיסמה חייבת להכיל בדיוק 8 ספרות.");
+  if (password.length !== 7) throw new Error("הסיסמה חייבת להכיל בדיוק 7 תווים.");
   const secondary = initializeApp(firebaseConfig, `provision-${crypto.randomUUID()}`);
   const provisioningAuth = getAuth(secondary);
   let createdUser = null;
   try {
     await setPersistence(provisioningAuth, inMemoryPersistence);
-    const credential = await createUserWithEmailAndPassword(provisioningAuth, email.trim(), password);
+    const credential = await createUserWithEmailAndPassword(provisioningAuth, email.trim(), password, personalNumber);
     createdUser = credential.user;
     await runTransaction(db, async (transaction) => {
       const numberRef = doc(db, "personalNumbers", personalNumber);

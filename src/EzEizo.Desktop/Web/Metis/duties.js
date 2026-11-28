@@ -1,4 +1,4 @@
-import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.23";
+import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.47";
 
 export const DUTY_DAYS = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי"];
 export const DUTY_ROLES = [

@@ -27,12 +27,17 @@ internal sealed partial class AccessStore
                     using var credential = JsonDocument.Parse(reader.GetString(1));
                     existingEmails[credential.RootElement.GetProperty("email").GetString()!] = reader.GetString(0);
                 }
-            var existingNumbers = new HashSet<string>(StringComparer.Ordinal);
-            using (var command = new OleDbCommand("SELECT [ID] FROM [PersonalNumbers]", connection, transaction))
+            var existingNumbers = new Dictionary<string, string>(StringComparer.Ordinal);
+            using (var command = new OleDbCommand("SELECT [ID], [Payload] FROM [PersonalNumbers]", connection, transaction))
             using (var reader = command.ExecuteReader())
-                while (reader.Read()) existingNumbers.Add(reader.GetString(0));
+                while (reader.Read())
+                {
+                    using var mapping = JsonDocument.Parse(reader.GetString(1));
+                    existingNumbers[reader.GetString(0)] = mapping.RootElement.TryGetProperty("uid", out var uid) ? uid.GetString() ?? "" : "";
+                }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenNumbers = new HashSet<string>(StringComparer.Ordinal);
             var generated = new List<object>();
             var imported = 0;
             foreach (var user in records.EnumerateArray())
@@ -46,13 +51,20 @@ internal sealed partial class AccessStore
                 if (name.Length == 0) name = (firstName + " " + lastName).Trim();
                 var number = Read(user, "personalNumber").Trim();
                 if (!MailAddress.TryCreate(email, out var address) || !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)
-                    || role is not ("manager" or "technician") || name.Length is < 1 or > 160 || !seen.Add(email))
+                    || role is not ("manager" or "technician") || name.Length is < 1 or > 160 || !seen.Add(email)
+                    || number.Length != 7 || number[0] == '0' || !number.All(char.IsAsciiDigit) || !seenNumbers.Add(number))
                     throw new ArgumentException("כתובת, תפקיד או שם לא תקינים, או שהכתובת מופיעה פעמיים: " + email);
-                if (number.Length > 0 && (number.Length != 7 || number[0] == '0' || !number.All(char.IsAsciiDigit) || !existingNumbers.Add(number)))
-                    throw new ArgumentException("מספר אישי לא תקין או כבר קיים: " + number);
-
-                var self = existingEmails.TryGetValue(email, out var existingUid) && existingUid == currentUid;
-                if (existingUid != null && !self) throw new ArgumentException("משתמש כבר קיים: " + email);
+                var selfByEmail = existingEmails.TryGetValue(email, out var existingUid);
+                var selfByNumber = existingNumbers.TryGetValue(number, out var existingNumberUid);
+                var self = (selfByEmail && existingUid == currentUid) || (selfByNumber && existingNumberUid == currentUid);
+                if ((selfByEmail && existingUid != currentUid) || (selfByNumber && existingNumberUid != currentUid))
+                    throw new ArgumentException("הכתובת או המספר האישי כבר משויכים למשתמש אחר: " + email);
+                if (selfByEmail && !selfByNumber)
+                    throw new ArgumentException("לא ניתן לשנות את המספר האישי של המשתמש המחובר: " + number);
+                if (selfByEmail && selfByNumber && existingUid != existingNumberUid)
+                    throw new ArgumentException("הכתובת והמספר האישי משויכים למשתמשים שונים: " + email);
+                if (!self && existingUid != null) throw new ArgumentException("משתמש כבר קיים: " + email);
+                if (!self && selfByNumber) throw new ArgumentException("מספר אישי לא תקין או כבר קיים: " + number);
                 var uid = self ? currentUid! : Read(user, "uid").Trim();
                 if (uid.Length == 0) uid = Guid.NewGuid().ToString("N");
                 if (uid.Length > 100 || uid.IndexOfAny(['/', '\\']) >= 0) throw new ArgumentException("מזהה משתמש לא תקין");
@@ -75,15 +87,15 @@ internal sealed partial class AccessStore
                 };
                 if (!self)
                 {
-                    var temporary = RandomNumberGenerator.GetInt32(10_000_000, 100_000_000).ToString();
+                    var temporary = RandomNumberGenerator.GetInt32(1_000_000, 10_000_000).ToString();
                     var salt = RandomNumberGenerator.GetBytes(16);
                     var hash = Rfc2898DeriveBytes.Pbkdf2(temporary, salt, 210_000, HashAlgorithmName.SHA256, 32);
-                    var credentials = new { email, passwordSalt = Convert.ToBase64String(salt), passwordHash = Convert.ToBase64String(hash) };
+                    var credentials = new { email, personalNumber = number, passwordSalt = Convert.ToBase64String(salt), passwordHash = Convert.ToBase64String(hash) };
                     InsertImportedRow(connection, transaction, "Credentials", uid, JsonSerializer.Serialize(credentials));
                     profile["passwordResetRequired"] = true;
                     profile["passwordResetAt"] = DateTime.UtcNow.ToString("O");
                     InsertImportedRow(connection, transaction, "Roles", uid, JsonSerializer.Serialize(profile));
-                    generated.Add(new { email, name, temporaryPassword = temporary });
+                    generated.Add(new { personalNumber = number, name, temporaryPassword = temporary });
                 }
                 else
                 {
@@ -95,7 +107,9 @@ internal sealed partial class AccessStore
                     update.Parameters.Add("@id", OleDbType.VarWChar).Value = uid;
                     update.ExecuteNonQuery();
                 }
-                if (number.Length > 0) InsertImportedRow(connection, transaction, "PersonalNumbers", number, JsonSerializer.Serialize(new { uid }));
+                if (!selfByNumber)
+                    InsertImportedRow(connection, transaction, "PersonalNumbers", number, JsonSerializer.Serialize(new { uid }));
+                existingNumbers[number] = uid;
                 existingEmails[email] = uid;
                 imported++;
             }

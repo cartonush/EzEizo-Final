@@ -22,8 +22,13 @@ jobs:
           dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Technician -o output/technician
           dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Metis -o output/metis
           New-Item -ItemType Directory -Path dist/data -Force | Out-Null
+          New-Item -ItemType Directory -Path dist/src/data -Force | Out-Null
           Copy-Item output/technician/EzEizo-Technician.exe dist/Technician.exe
           Copy-Item output/metis/EzEizo-Metis.exe dist/Metis.exe
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/101.png dist/src/data/101.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/105.png dist/src/data/105.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/109.png dist/src/data/109.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/mant.png dist/src/data/mant.png
       - name: Create blank Access database
         shell: pwsh
         run: |
@@ -55,12 +60,12 @@ jobs:
           if ($metis.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed: $($metis.ExitCode)" }
           $technician = Start-Process -FilePath (Resolve-Path dist/Technician.exe).Path -ArgumentList '--smoke' -PassThru -Wait
           if ($technician.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed: $($technician.ExitCode)" }
-      - name: Verify three-file distribution
+      - name: Verify app files and squadron emblems
         shell: pwsh
         run: |
           $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('\','/') } | Sort-Object)
-          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
-          if (Compare-Object $actual $expected) { throw "Distribution must contain exactly two EXEs and one Access database" }
+          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe','src/data/101.png','src/data/105.png','src/data/109.png','src/data/mant.png') | Sort-Object
+          if (Compare-Object $actual $expected) { throw "Distribution must contain two EXEs, one Access database, and four squadron emblems" }
       - uses: actions/upload-artifact@v4
         with:
           name: EzEizo-Final-windows-x64

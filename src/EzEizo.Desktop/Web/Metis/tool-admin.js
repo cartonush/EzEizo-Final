@@ -1,4 +1,4 @@
-import { watchToolCatalog, saveToolCatalog } from "../firebase-sync.js?v=1.9.23";
+import { watchToolCatalog, saveToolCatalog } from "../firebase-sync.js?v=1.9.47";
 import { DEFAULT_TOOLS, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 
 export function initToolAdmin(user) {

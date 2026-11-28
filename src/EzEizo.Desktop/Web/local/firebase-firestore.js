@@ -47,7 +47,7 @@ function merge(previous, changes) {
   }
   return next;
 }
-function announce() { for (const listener of listeners) listener(); }
+function announce() { for (const listener of listeners) listener(true); }
 export async function setDoc(ref, data) {
   await native("save", { table: ref.table, id: ref.id, payload: data }); announce();
 }
@@ -85,8 +85,12 @@ export async function runTransaction(_db, callback) {
 }
 export function onSnapshot(ref, onChange, onError) {
   let active = true, busy = false, fingerprint;
-  const refresh = async () => {
+  const refresh = async (force = false) => {
     if (!active || busy) return;
+    const focused = document.activeElement;
+    const typing = focused?.isContentEditable || focused instanceof HTMLInputElement
+      && ["text", "search", "password", "email", "tel", "url"].includes(focused.type);
+    if (!force && typing) return;
     busy = true;
     try {
       const value = ref.kind === "doc" ? await getDoc(ref) : await getDocsFromServer(ref);
@@ -95,7 +99,7 @@ export function onSnapshot(ref, onChange, onError) {
     } catch (error) { onError?.(error); }
     finally { busy = false; }
   };
-  const timer = setInterval(refresh, 1500);
+  const timer = setInterval(() => refresh(false), 1500);
   listeners.add(refresh); refresh();
   return () => { active = false; clearInterval(timer); listeners.delete(refresh); };
 }
