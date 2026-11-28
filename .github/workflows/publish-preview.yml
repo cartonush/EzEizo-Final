@@ -1,0 +1,103 @@
+name: Publish EzEizo Windows Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        type: string
+        default: v1.0.0-preview.1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build both applications
+        shell: pwsh
+        run: |
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Technician -o output/technician
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Metis -o output/metis
+          New-Item -ItemType Directory -Path dist/data -Force | Out-Null
+          Copy-Item output/technician/EzEizo-Technician.exe dist/Technician.exe
+          Copy-Item output/metis/EzEizo-Metis.exe dist/Metis.exe
+      - name: Create blank Access database
+        shell: pwsh
+        run: |
+          mvn -q -f tools/db/pom.xml package
+          java -jar tools/db/target/access-template-1.0.0.jar dist/data/EzEizo.accdb
+      - name: Install Microsoft 365 Access Runtime
+        shell: pwsh
+        run: |
+          $url = 'https://download.microsoft.com/download/6c1eeb25-cf8b-41d9-8d0d-cc1dbc032140/officedeploymenttool_20527-20150.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'office-deployment-tool.exe'
+          $directory = Join-Path $env:RUNNER_TEMP 'office-deployment-tool'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $extract = Start-Process -FilePath $installer -ArgumentList "/quiet /extract:$directory" -PassThru -Wait
+          if ($extract.ExitCode -ne 0) { throw "ODT extraction failed: $($extract.ExitCode)" }
+          $configuration = '<Configuration><Add OfficeClientEdition="64"><Product ID="AccessRuntimeRetail"><Language ID="en-us" /></Product></Add><Display Level="None" AcceptEULA="TRUE" /></Configuration>'
+          $configurationPath = Join-Path $directory 'access.xml'
+          Set-Content -Path $configurationPath -Value $configuration
+          $install = Start-Process -FilePath (Join-Path $directory 'setup.exe') -ArgumentList "/configure `"$configurationPath`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Access Runtime installation failed: $($install.ExitCode)" }
+      - name: Smoke test Access through both executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path output/smoke -Force | Out-Null
+          Copy-Item dist/data/EzEizo.accdb output/smoke/EzEizo.accdb
+          $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
+          $env:EZEIZO_SMOKE_LOG = Join-Path (Resolve-Path output/smoke).Path 'failure.log'
+          $metis = Start-Process -FilePath (Resolve-Path dist/Metis.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($metis.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed: $($metis.ExitCode)" }
+          $technician = Start-Process -FilePath (Resolve-Path dist/Technician.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($technician.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed: $($technician.ExitCode)" }
+      - name: Verify and package exactly three files
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$') { throw 'Use a preview tag such as v1.0.0-preview.1' }
+          $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('','/') } | Sort-Object)
+          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
+          if (Compare-Object $actual $expected) { throw 'Distribution must contain exactly two EXEs and one Access database' }
+          $packageRoot = Join-Path $env:RUNNER_TEMP 'EzEizo-release'
+          New-Item -ItemType Directory -Path (Join-Path $packageRoot 'data') -Force | Out-Null
+          Copy-Item dist/Technician.exe $packageRoot
+          Copy-Item dist/Metis.exe $packageRoot
+          Copy-Item dist/data/EzEizo.accdb (Join-Path $packageRoot 'data/EzEizo.accdb')
+          Compress-Archive -Path (Join-Path $packageRoot '*') -DestinationPath 'EzEizo-Final-windows-x64.zip' -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EzEizo-Final-windows-x64-release
+          path: EzEizo-Final-windows-x64.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: EzEizo-Final-windows-x64-release
+      - name: Create GitHub preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$RELEASE_TAG" ./EzEizo-Final-windows-x64.zip --target "$GITHUB_SHA" --title "EzEizo-Final Windows $RELEASE_TAG" --notes "Windows preview containing Technician.exe, Metis.exe, and data/EzEizo.accdb. The included database starts empty. Open Metis.exe first and enter the credentials for the local manager account. Requires 64-bit Microsoft 365 Access Runtime and WebView2 Runtime." --prerelease
