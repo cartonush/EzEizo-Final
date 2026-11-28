@@ -19,6 +19,7 @@ internal sealed class AccessStore : IDisposable
 
     private readonly string databasePath;
     private string? currentUid;
+    public bool IsAuthenticated => currentUid is not null;
 
     public AccessStore(string databasePath) => this.databasePath = databasePath;
 
