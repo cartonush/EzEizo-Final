@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace EzEizo.Desktop;
 
-internal sealed class AccessStore : IDisposable
+internal sealed partial class AccessStore : IDisposable
 {
     private static readonly string[] Tables =
     [
