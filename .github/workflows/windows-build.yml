@@ -51,10 +51,10 @@ jobs:
           Copy-Item dist/data/EzEizo.accdb output/smoke/EzEizo.accdb
           $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
           $env:EZEIZO_SMOKE_LOG = Join-Path (Resolve-Path output/smoke).Path 'failure.log'
-          & dist/Metis.exe --smoke
-          if ($LASTEXITCODE -ne 0) { Write-Host "Smoke log exists: $(Test-Path $env:EZEIZO_SMOKE_LOG)"; if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed" }
-          & dist/Technician.exe --smoke
-          if ($LASTEXITCODE -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed" }
+          $metis = Start-Process -FilePath (Resolve-Path dist/Metis.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($metis.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed: $($metis.ExitCode)" }
+          $technician = Start-Process -FilePath (Resolve-Path dist/Technician.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($technician.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed: $($technician.ExitCode)" }
       - name: Verify three-file distribution
         shell: pwsh
         run: |
