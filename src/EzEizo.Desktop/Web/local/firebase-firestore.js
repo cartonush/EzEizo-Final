@@ -48,6 +48,11 @@ function merge(previous, changes) {
   return next;
 }
 function announce() { for (const listener of listeners) listener(true); }
+function hasActiveTypingField() {
+  const focused = document.activeElement;
+  return Boolean(focused?.isContentEditable || focused instanceof HTMLInputElement
+    && ["text", "search", "password", "email", "tel", "url"].includes(focused.type));
+}
 export async function setDoc(ref, data) {
   await native("save", { table: ref.table, id: ref.id, payload: data }); announce();
 }
@@ -87,14 +92,12 @@ export function onSnapshot(ref, onChange, onError) {
   let active = true, busy = false, fingerprint;
   const refresh = async (force = false) => {
     if (!active || busy) return;
-    const focused = document.activeElement;
-    const typing = focused?.isContentEditable || focused instanceof HTMLInputElement
-      && ["text", "search", "password", "email", "tel", "url"].includes(focused.type);
-    if (!force && typing) return;
+    if (!force && hasActiveTypingField()) return;
     busy = true;
     try {
       const value = ref.kind === "doc" ? await getDoc(ref) : await getDocsFromServer(ref);
       const key = ref.kind === "doc" ? JSON.stringify([value.version, value.data()]) : JSON.stringify(value.docs.map(item => [item.id, item.version]));
+      if (!force && hasActiveTypingField()) return;
       if (key !== fingerprint) { fingerprint = key; onChange(value); }
     } catch (error) { onError?.(error); }
     finally { busy = false; }
