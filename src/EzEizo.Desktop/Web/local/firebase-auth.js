@@ -13,15 +13,15 @@ export function onAuthStateChanged(auth, callback, onError) {
   queueMicrotask(() => { try { callback(auth.currentUser); } catch (error) { onError?.(error); } });
   return () => auth.listeners.delete(callback);
 }
-export async function signInWithEmailAndPassword(auth, email, password) {
-  const account = await native("login", { email, password });
-  auth.currentUser = { uid: account.uid, email: account.email, name: account.name, authTime: new Date().toISOString() };
+export async function signInWithEmailAndPassword(auth, personalNumber, password) {
+  const account = await native("login", { personalNumber, password });
+  auth.currentUser = { uid: account.uid, personalNumber: account.personalNumber, email: account.email || "", name: account.name, authTime: new Date().toISOString() };
   notify(auth);
   return { user: auth.currentUser };
 }
-export async function createUserWithEmailAndPassword(auth, email, password) {
-  const account = await native("registerUser", { email, password });
-  auth.currentUser = { uid: account.uid, email, authTime: new Date().toISOString() };
+export async function createUserWithEmailAndPassword(auth, email, password, personalNumber = email) {
+  const account = await native("registerUser", { personalNumber, password, email: email || "" });
+  auth.currentUser = { uid: account.uid, personalNumber, email: email || "", authTime: new Date().toISOString() };
   notify(auth);
   return { user: auth.currentUser };
 }

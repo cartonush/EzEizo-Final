@@ -1,12 +1,12 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.41";
+import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.47";
 import { SQUADRONS, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.0";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
-import { initKeyPages } from "../keys/app.js?v=1.9.46";
+import { initKeyPages } from "../keys/app.js?v=1.9.47";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.18";
@@ -40,6 +40,7 @@ try { localStorage.removeItem("ezeizo-paper-closures-v1"); } catch { /* Storage 
 let cloudIssues = [];
 let latestServerIssues = [];
 const recentIssues = new Map();
+let technicianIssueIndex = new Map();
 let cloudKeyLoads = [];
 let technicians = [];
 let directoryAccounts = [];
@@ -668,11 +669,28 @@ function updateManagerIssues(issues) {
   latestServerIssues = issues;
   for (const issue of issues) recentIssues.delete(issue.id);
   cloudIssues = [...issues, ...recentIssues.values()];
+  technicianIssueIndex = buildTechnicianIssueIndex(cloudIssues);
   updateReportData({ issues: cloudIssues });
   document.querySelector("#home-open-count").textContent = `${cloudIssues.filter((item) => item.status === "open").length} תקלות פתוחות`;
   document.querySelector("#home-progress-count").textContent = `${cloudIssues.filter((item) => issueWorkStage(item) === "progress").length} תקלות בתהליך`;
   document.querySelector("#home-review-count").textContent = `${cloudIssues.filter((item) => item.status === "pendingReview").length} ממתינות לסגירה · ${cloudIssues.filter((item) => item.status === "closed").length} סגורות`;
   renderIssueLists(); renderWorkStatus(cloudIssues); renderUsers();
+}
+function buildTechnicianIssueIndex(issues) {
+  const byTechnician = new Map();
+  const rank = { closed: 3, pendingReview: 2, open: 1, cancelled: 0 };
+  for (const issue of issues) {
+    const uids = new Set(issue.teamUids || [issue.assigneeUid].filter(Boolean));
+    const key = `${issue.sheet?.serial || issue.id}|${issue.sheet?.squadron || ""}|${issue.sheet?.aircraft || ""}`;
+    for (const uid of uids) {
+      if (!uid) continue;
+      let distinct = byTechnician.get(uid);
+      if (!distinct) byTechnician.set(uid, distinct = new Map());
+      const previous = distinct.get(key);
+      if (!previous || (rank[issue.status] || 0) > (rank[previous.status] || 0)) distinct.set(key, issue);
+    }
+  }
+  return byTechnician;
 }
 watchIssues((issues) => {
   updateManagerIssues(issues);
@@ -927,17 +945,12 @@ function renderUsers() {
     const title = document.createElement("strong"); title.textContent = `${person.name} · ${person.active ? "פעיל" : "הוסר"}`;
     const email = document.createElement("span"); email.textContent = person.email || person.uid;
     const personal = document.createElement("span"); personal.textContent = `מספר אישי: ${person.personalNumber || "טרם הוגדר"}`;
-    const assigned = cloudIssues.filter((issue) => (issue.teamUids || [issue.assigneeUid]).includes(person.uid));
-    const distinct = new Map();
-    const rank = { closed: 3, pendingReview: 2, open: 1, cancelled: 0 };
-    assigned.forEach((issue) => {
-      const key = `${issue.sheet?.serial || issue.id}|${issue.sheet?.squadron || ""}|${issue.sheet?.aircraft || ""}`;
-      if (!distinct.has(key) || (rank[issue.status] || 0) > (rank[distinct.get(key).status] || 0)) distinct.set(key, issue);
-    });
+    const distinct = technicianIssueIndex.get(person.uid) || new Map();
+    const assigned = [...distinct.values()];
     const count = (status) => [...distinct.values()].filter((issue) => issue.status === status).length;
-    const closed = [...distinct.values()].filter((issue) => issue.status === "closed");
+    const closed = assigned.filter((issue) => issue.status === "closed");
     const history = document.createElement("p");
-    const open = [...distinct.values()].filter((issue) => issue.status === "open");
+    const open = assigned.filter((issue) => issue.status === "open");
     history.textContent = `תקלות פתוחות: ${open.length} · לסגירה: ${count("pendingReview")} · סגורות: ${closed.length} · מספרי תקלות פתוחות: ${open.map((issue) => issue.sheet.serial).join(", ") || "אין"}`;
     const view = document.createElement("button"); view.type = "button"; view.className = "secondary-button"; view.textContent = "הצג תקלות סגורות";
     view.textContent = "היסטוריית טכנאי";
@@ -946,7 +959,7 @@ function renderUsers() {
     reset.addEventListener("click", async () => {
       if (!window.confirm(`לאפס את הסיסמה של ${person.name}? הסיסמה הקודמת תפסיק לעבוד.`)) return;
       reset.disabled = true;
-      try { const temporary = await resetUserPassword(person.uid); setStatus("#user-status", `סיסמה זמנית עבור ${person.name}: ${temporary} · מסור אותה לטכנאי באופן פרטי. בכניסה הבאה יידרש לבחור סיסמה חדשה.`); }
+      try { const temporary = await resetUserPassword(person.uid); setStatus("#user-status", `סיסמה זמנית עבור ${person.name} · מספר אישי ${person.personalNumber}: ${temporary} · מסור לו את הפרטים באופן פרטי. בכניסה הבאה יידרש לבחור סיסמה חדשה.`); }
       catch (error) { setStatus("#user-status", `איפוס הסיסמה נכשל: ${error.message}`, true); }
       finally { reset.disabled = false; }
     });

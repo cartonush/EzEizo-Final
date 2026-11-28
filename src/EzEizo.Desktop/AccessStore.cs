@@ -201,62 +201,97 @@ internal sealed partial class AccessStore : IDisposable
         }
     }
 
-    public object Login(string email, string password)
+    public object Login(string personalNumber, string password)
     {
         // Imported users receive a new temporary password; Firebase never exposes their existing passwords.
         using var connection = Connect();
-        using var command = new OleDbCommand("SELECT [ID], [Payload] FROM [Credentials]", connection);
-        var credentials = new List<(string uid, string json)>();
-        using (var reader = command.ExecuteReader())
-            while (reader.Read()) credentials.Add((reader.GetString(0), reader.GetString(1)));
-        if (credentials.Count == 0 && Program.Role == "metis")
+        if (!System.Text.RegularExpressions.Regex.IsMatch(personalNumber, "^[1-9][0-9]{6}$") || password.Length != 7)
+            throw new ArgumentException("יש להזין מספר אישי בן 7 ספרות וסיסמה בת 7 תווים.");
+        using (var count = new OleDbCommand("SELECT COUNT(*) FROM [Credentials]", connection))
         {
-            if (string.IsNullOrWhiteSpace(email) || password.Length < 8)
-                throw new ArgumentException("בהפעלה הראשונה יש להזין כתובת דוא״ל וסיסמה חדשה בת שמונה תווים לפחות");
-            var created = CreateCredential(email, password);
-            using var firstRole = JsonDocument.Parse(JsonSerializer.Serialize(new { role = "manager", active = true, email, name = "מטיס" }));
-            Save("Roles", created, firstRole.RootElement);
-            currentUid = created;
-            return new { uid = created, email, name = "מטיס", role = "manager" };
+            if (Convert.ToInt32(count.ExecuteScalar()) == 0 && Program.Role == "metis")
+            {
+                var created = CreateCredential(personalNumber, password);
+                using var firstRole = JsonDocument.Parse(JsonSerializer.Serialize(new { role = "manager", active = true, personalNumber, name = "מטיס" }));
+                Save("Roles", created, firstRole.RootElement);
+                using var numberMapping = JsonDocument.Parse(JsonSerializer.Serialize(new { uid = created }));
+                Save("PersonalNumbers", personalNumber, numberMapping.RootElement);
+                currentUid = created;
+                return new { uid = created, personalNumber, email = "", name = "מטיס", role = "manager" };
+            }
         }
-        foreach (var (uid, json) in credentials)
+        string? userId;
+        using (var numberLookup = new OleDbCommand("SELECT [Payload] FROM [PersonalNumbers] WHERE [ID] = ?", connection))
         {
-            using var account = JsonDocument.Parse(json);
-            var data = account.RootElement;
-            if (!data.TryGetProperty("email", out var savedEmail) || !string.Equals(savedEmail.GetString(), email, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!data.TryGetProperty("passwordSalt", out var salt) || !data.TryGetProperty("passwordHash", out var hash)) break;
-            var derived = Rfc2898DeriveBytes.Pbkdf2(password, Convert.FromBase64String(salt.GetString()!), 210_000, HashAlgorithmName.SHA256, 32);
-            if (!CryptographicOperations.FixedTimeEquals(derived, Convert.FromBase64String(hash.GetString()!))) break;
-            using var roleCommand = new OleDbCommand("SELECT [Payload] FROM [Roles] WHERE [ID] = ?", connection);
-            roleCommand.Parameters.Add("@id", OleDbType.VarWChar).Value = uid;
-            var roleJson = roleCommand.ExecuteScalar() as string;
-            if (roleJson == null) break;
-            using var roleRecord = JsonDocument.Parse(roleJson);
-            var profile = roleRecord.RootElement;
-            if (profile.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.False) break;
-            var role = profile.GetProperty("role").GetString();
-            if (role != (Program.Role == "metis" ? "manager" : "technician")) break;
-            currentUid = uid;
-            return new { uid, email, name = profile.TryGetProperty("name", out var name) ? name.GetString() : "", role };
+            numberLookup.Parameters.Add("@number", OleDbType.VarWChar).Value = personalNumber;
+            var raw = numberLookup.ExecuteScalar() as string;
+            if (raw == null) throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים, או שהחשבון אינו מורשה ליישום זה.");
+            using var mapping = JsonDocument.Parse(raw);
+            userId = mapping.RootElement.GetProperty("uid").GetString();
         }
-        throw new UnauthorizedAccessException("פרטי הכניסה אינם נכונים או שהחשבון אינו מורשה ליישום זה");
+        if (string.IsNullOrWhiteSpace(userId)) throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים.");
+        using var credentialCommand = new OleDbCommand("SELECT [Payload] FROM [Credentials] WHERE [ID] = ?", connection);
+        credentialCommand.Parameters.Add("@id", OleDbType.VarWChar).Value = userId;
+        var credentialJson = credentialCommand.ExecuteScalar() as string;
+        if (credentialJson == null) throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים.");
+        using var account = JsonDocument.Parse(credentialJson);
+        var data = account.RootElement;
+        if (!data.TryGetProperty("passwordSalt", out var salt) || !data.TryGetProperty("passwordHash", out var hash))
+            throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים.");
+        var derived = Rfc2898DeriveBytes.Pbkdf2(password, Convert.FromBase64String(salt.GetString()!), 210_000, HashAlgorithmName.SHA256, 32);
+        if (!CryptographicOperations.FixedTimeEquals(derived, Convert.FromBase64String(hash.GetString()!)))
+            throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים.");
+        using var roleCommand = new OleDbCommand("SELECT [Payload] FROM [Roles] WHERE [ID] = ?", connection);
+        roleCommand.Parameters.Add("@id", OleDbType.VarWChar).Value = userId;
+        var roleJson = roleCommand.ExecuteScalar() as string;
+        if (roleJson == null) throw new UnauthorizedAccessException("המספר האישי או הסיסמה אינם נכונים.");
+        using var roleRecord = JsonDocument.Parse(roleJson);
+        var profile = roleRecord.RootElement;
+        if (profile.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.False)
+            throw new UnauthorizedAccessException("החשבון הושבת.");
+        var role = profile.GetProperty("role").GetString();
+        if (role != (Program.Role == "metis" ? "manager" : "technician"))
+            throw new UnauthorizedAccessException("החשבון אינו מורשה ליישום זה.");
+        currentUid = userId;
+        return new { uid = userId, personalNumber, email = profile.TryGetProperty("email", out var email) ? email.GetString() ?? "" : "", name = profile.TryGetProperty("name", out var name) ? name.GetString() : "", role };
     }
 
-    public object RegisterUser(string email, string password)
+    public object RegisterUser(string personalNumber, string password, string email)
     {
         RequireManager();
-        if (string.IsNullOrWhiteSpace(email) || password.Length < 8) throw new ArgumentException("נדרשת כתובת תקינה וסיסמה בת שמונה תווים לפחות");
-        return new { uid = CreateCredential(email, password) };
+        if (!System.Text.RegularExpressions.Regex.IsMatch(personalNumber, "^[1-9][0-9]{6}$") || password.Length != 7)
+            throw new ArgumentException("נדרש מספר אישי תקין בן 7 ספרות וסיסמה בת 7 תווים.");
+        using var connection = Connect();
+        using var exists = new OleDbCommand("SELECT COUNT(*) FROM [PersonalNumbers] WHERE [ID] = ?", connection);
+        exists.Parameters.Add("@number", OleDbType.VarWChar).Value = personalNumber;
+        if (Convert.ToInt32(exists.ExecuteScalar()) != 0) throw new ArgumentException("המספר האישי כבר משויך למשתמש אחר.");
+        return new { uid = CreateCredential(personalNumber, password, email: email.Trim()) };
     }
 
-    private string CreateCredential(string email, string password, string? uid = null)
+    private string CreateCredential(string personalNumber, string password, string? uid = null, string email = "")
     {
         uid ??= Guid.NewGuid().ToString("N");
         var salt = RandomNumberGenerator.GetBytes(16);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 210_000, HashAlgorithmName.SHA256, 32);
-        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { email = email.Trim(), passwordSalt = Convert.ToBase64String(salt), passwordHash = Convert.ToBase64String(hash) }));
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { email, personalNumber, passwordSalt = Convert.ToBase64String(salt), passwordHash = Convert.ToBase64String(hash) }));
         Save("Credentials", uid, payload.RootElement);
         return uid;
+    }
+
+    private string GetPersonalNumber(string uid)
+    {
+        var role = Get("Roles", uid) ?? throw new ArgumentException("פרטי המשתמש לא נמצאו");
+        using var source = JsonDocument.Parse(JsonSerializer.Serialize(role));
+        return source.RootElement.GetProperty("payload").GetProperty("personalNumber").GetString()
+            ?? throw new ArgumentException("למשתמש לא הוגדר מספר אישי");
+    }
+
+    private string GetEmail(string uid)
+    {
+        var role = Get("Roles", uid) ?? throw new ArgumentException("פרטי המשתמש לא נמצאו");
+        using var source = JsonDocument.Parse(JsonSerializer.Serialize(role));
+        var payload = source.RootElement.GetProperty("payload");
+        return payload.TryGetProperty("email", out var email) ? email.GetString() ?? "" : "";
     }
 
     private void RequireManager()
@@ -273,12 +308,10 @@ internal sealed partial class AccessStore : IDisposable
     public object ResetPassword(string uid)
     {
         RequireManager();
-        var account = Get("Credentials", uid);
-        if (account == null) throw new ArgumentException("משתמש לא נמצא");
-        using var source = JsonDocument.Parse(JsonSerializer.Serialize(account));
-        var email = source.RootElement.GetProperty("payload").GetProperty("email").GetString()!;
-        var temporary = RandomNumberGenerator.GetInt32(10_000_000, 100_000_000).ToString();
-        CreateCredential(email, temporary, uid);
+        if (Get("Credentials", uid) == null) throw new ArgumentException("משתמש לא נמצא");
+        var personalNumber = GetPersonalNumber(uid);
+        var temporary = RandomNumberGenerator.GetInt32(1_000_000, 10_000_000).ToString();
+        CreateCredential(personalNumber, temporary, uid, GetEmail(uid));
         var role = Get("Roles", uid);
         if (role != null)
         {
@@ -294,11 +327,9 @@ internal sealed partial class AccessStore : IDisposable
 
     public object ChangePassword(string password)
     {
-        if (currentUid == null || password.Length < 8) throw new UnauthorizedAccessException("יש להתחבר ולבחור סיסמה בת שמונה תווים לפחות");
-        var account = Get("Credentials", currentUid)!;
-        using var source = JsonDocument.Parse(JsonSerializer.Serialize(account));
-        var email = source.RootElement.GetProperty("payload").GetProperty("email").GetString()!;
-        CreateCredential(email, password, currentUid);
+        if (currentUid == null || password.Length != 7) throw new UnauthorizedAccessException("יש להתחבר ולבחור סיסמה בת 7 תווים בדיוק.");
+        var personalNumber = GetPersonalNumber(currentUid);
+        CreateCredential(personalNumber, password, currentUid, GetEmail(currentUid));
         var role = Get("Roles", currentUid)!;
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(role));
         var fields = document.RootElement.GetProperty("payload").Deserialize<Dictionary<string, JsonElement>>()!;
@@ -311,6 +342,14 @@ internal sealed partial class AccessStore : IDisposable
     public object DeleteUser(string uid)
     {
         RequireManager();
+        var role = Get("Roles", uid);
+        string? personalNumber = null;
+        if (role != null)
+        {
+            using var profile = JsonDocument.Parse(JsonSerializer.Serialize(role));
+            if (profile.RootElement.GetProperty("payload").TryGetProperty("personalNumber", out var number))
+                personalNumber = number.GetString();
+        }
         using var connection = Connect();
         using var transaction = connection.BeginTransaction();
         foreach (var table in new[] { "Credentials", "Roles" })
@@ -318,6 +357,12 @@ internal sealed partial class AccessStore : IDisposable
             using var command = new OleDbCommand($"DELETE FROM [{table}] WHERE [ID] = ?", connection, transaction);
             command.Parameters.Add("@id", OleDbType.VarWChar).Value = uid;
             command.ExecuteNonQuery();
+        }
+        if (!string.IsNullOrWhiteSpace(personalNumber))
+        {
+            using var numberCommand = new OleDbCommand("DELETE FROM [PersonalNumbers] WHERE [ID] = ?", connection, transaction);
+            numberCommand.Parameters.Add("@number", OleDbType.VarWChar).Value = personalNumber;
+            numberCommand.ExecuteNonQuery();
         }
         transaction.Commit();
         return new { success = true };

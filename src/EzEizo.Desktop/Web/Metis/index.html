@@ -24,7 +24,7 @@
         <h1>גף אוויוניקה קרב</h1>
         <p class="header-subtitle">משתמש מחובר: <span id="connected-user">—</span></p>
       </div>
-      <span class="version-pill">v1.9.46</span>
+      <span class="version-pill">v1.9.47</span>
       <div id="manager-controls" class="header-actions">
         <button id="manager-back" class="secondary-button" type="button" hidden>→ חזרה</button>
         <a id="key-back-link" class="secondary-button" href="#keys/open" aria-label="חזרה להטענות" hidden>→ חזרה</a>
@@ -351,8 +351,8 @@
             <label class="input-field">סוג שירות<select name="serviceType"><option value="חובה">חובה</option><option value="קבע">קבע</option></select></label>
             <label class="input-field">דרגה<select name="rank"></select></label>
             <label class="input-field">רישיון<select name="license"><option>אין</option><option>אוטומטי</option><option>ידני</option></select></label>
-            <label class="input-field">דואר אלקטרוני<input name="email" type="email" required autocomplete="off"></label>
-            <label class="input-field">סיסמה ראשונית · 8 ספרות<input name="password" type="password" inputmode="numeric" pattern="[0-9]{8}" required minlength="8" maxlength="8" autocomplete="new-password"></label>
+            <label class="input-field">דואר אלקטרוני (לפרטים בלבד, לא להתחברות)<input name="email" type="email" autocomplete="off"></label>
+            <label class="input-field">סיסמה ראשונית · 7 תווים<input name="password" type="password" required minlength="7" maxlength="7" autocomplete="new-password"></label>
             <button class="primary-button" type="submit">צור משתמש טכנאי</button>
           </form>
         </section>
@@ -361,6 +361,6 @@
       <div id="view-components" data-manager-view="components" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">ניהול</p><h2>מכלולים</h2></div></div><form id="component-form" class="directory-form manager-grid"><label class="input-field">שם מכלול<input name="name" required maxlength="80"></label><label class="input-field">מערכת<select name="systemId" required></select></label><button class="primary-button" type="submit">הוסף מכלול</button></form><p id="component-status" class="copy-status" role="status"></p><div class="table-wrap"><table class="directory-table"><thead><tr><th>מכלול</th><th>מערכת</th><th>פעולות</th></tr></thead><tbody id="components-table"></tbody></table></div></section></div>
     </main>
   </div>
-  <script type="module" src="app.js?v=1.9.46"></script>
+  <script type="module" src="app.js?v=1.9.47"></script>
 </body>
 </html>

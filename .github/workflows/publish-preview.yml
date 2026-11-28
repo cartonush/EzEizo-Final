@@ -7,7 +7,7 @@ on:
         description: Release tag
         required: true
         type: string
-        default: v1.0.0-preview.1
+        default: v1.0.0-preview.2
 
 permissions:
   contents: read
@@ -32,8 +32,13 @@ jobs:
           dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Technician -o output/technician
           dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Metis -o output/metis
           New-Item -ItemType Directory -Path dist/data -Force | Out-Null
+          New-Item -ItemType Directory -Path dist/src/data -Force | Out-Null
           Copy-Item output/technician/EzEizo-Technician.exe dist/Technician.exe
           Copy-Item output/metis/EzEizo-Metis.exe dist/Metis.exe
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/101.png dist/src/data/101.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/105.png dist/src/data/105.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/109.png dist/src/data/109.png
+          Copy-Item src/EzEizo.Desktop/Web/assets/emblems/mant.png dist/src/data/mant.png
       - name: Create blank Access database
         shell: pwsh
         run: |
@@ -65,20 +70,22 @@ jobs:
           if ($metis.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed: $($metis.ExitCode)" }
           $technician = Start-Process -FilePath (Resolve-Path dist/Technician.exe).Path -ArgumentList '--smoke' -PassThru -Wait
           if ($technician.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed: $($technician.ExitCode)" }
-      - name: Verify and package exactly three files
+      - name: Verify and package app files and squadron emblems
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$') { throw 'Use a preview tag such as v1.0.0-preview.1' }
           $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('\','/') } | Sort-Object)
-          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
-          if (Compare-Object $actual $expected) { throw 'Distribution must contain exactly two EXEs and one Access database' }
+          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe','src/data/101.png','src/data/105.png','src/data/109.png','src/data/mant.png') | Sort-Object
+          if (Compare-Object $actual $expected) { throw 'Distribution must contain two EXEs, one Access database, and four squadron emblems' }
           $packageRoot = Join-Path $env:RUNNER_TEMP 'EzEizo-release'
           New-Item -ItemType Directory -Path (Join-Path $packageRoot 'data') -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $packageRoot 'src/data') -Force | Out-Null
           Copy-Item dist/Technician.exe $packageRoot
           Copy-Item dist/Metis.exe $packageRoot
           Copy-Item dist/data/EzEizo.accdb (Join-Path $packageRoot 'data/EzEizo.accdb')
+          Copy-Item dist/src/data/*.png (Join-Path $packageRoot 'src/data')
           Compress-Archive -Path (Join-Path $packageRoot '*') -DestinationPath 'EzEizo-Final-windows-x64.zip' -Force
       - uses: actions/upload-artifact@v4
         with:
@@ -101,4 +108,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          gh release create "$RELEASE_TAG" ./EzEizo-Final-windows-x64.zip --target "$GITHUB_SHA" --title "EzEizo-Final Windows $RELEASE_TAG" --notes "Windows preview containing Technician.exe, Metis.exe, and data/EzEizo.accdb. The included database starts empty. Open Metis.exe first and enter the credentials for the local manager account. Requires 64-bit Microsoft 365 Access Runtime and WebView2 Runtime." --prerelease
+          gh release create "$RELEASE_TAG" ./EzEizo-Final-windows-x64.zip --target "$GITHUB_SHA" --title "EzEizo-Final Windows $RELEASE_TAG" --notes "Windows preview containing Technician.exe, Metis.exe, data/EzEizo.accdb, and squadron emblems in src/data. The included database starts empty. Open Metis.exe first and sign in with the manager's seven-digit personal number and seven-character password. Requires 64-bit Microsoft 365 Access Runtime and WebView2 Runtime." --prerelease
