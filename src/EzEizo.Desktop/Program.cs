@@ -29,7 +29,7 @@ internal static class Program
             if (smoke)
             {
                 foreach (var path in new[] { "Metis.index.html", "mechanic.index.html", "firebase-sync.js", "local.firebase-firestore.js" })
-                    using (var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("EzEizo.Web." + path))
+                    using (var resource = EmbeddedAsset.Open(path))
                         if (resource is null) throw new InvalidOperationException("Embedded asset missing: " + path);
                 using var test = JsonDocument.Parse("{\"status\":\"open\",\"kind\":\"smoke\"}");
                 store.Save("Forms", "smoke", test.RootElement);
@@ -81,8 +81,7 @@ internal sealed class DesktopWindow : Form
                     e.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
                     return;
                 }
-                var resource = "EzEizo.Web." + path.Replace('/', '.');
-                var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource);
+                var stream = EmbeddedAsset.Open(path.Replace('/', '.'));
                 var mime = Path.GetExtension(path).ToLowerInvariant() switch
                 {
                     ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8",
@@ -140,4 +139,14 @@ internal sealed class DesktopWindow : Form
             Close();
         }
     }
+}
+
+internal static class EmbeddedAsset
+{
+    private static readonly Assembly Assembly = Assembly.GetExecutingAssembly();
+    private static readonly Dictionary<string, string> Names = Assembly.GetManifestResourceNames()
+        .ToDictionary(name => name.Replace('\\', '.').Replace('/', '.'), name => name, StringComparer.OrdinalIgnoreCase);
+
+    public static Stream? Open(string relativePath) => Names.TryGetValue("EzEizo.Web." + relativePath, out var actual)
+        ? Assembly.GetManifestResourceStream(actual) : null;
 }
