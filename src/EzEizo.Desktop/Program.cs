@@ -28,6 +28,9 @@ internal static class Program
             store.VerifyAndInitialize();
             if (smoke)
             {
+                foreach (var path in new[] { "Metis.index.html", "mechanic.index.html", "firebase-sync.js", "local.firebase-firestore.js" })
+                    using (var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("EzEizo.Web." + path))
+                        if (resource is null) throw new InvalidOperationException("Embedded asset missing: " + path);
                 using var test = JsonDocument.Parse("{\"status\":\"open\",\"kind\":\"smoke\"}");
                 store.Save("Forms", "smoke", test.RootElement);
                 if (store.Get("Forms", "smoke") is null) throw new InvalidOperationException("מסד הנתונים לא החזיר את טופס הבדיקה");
