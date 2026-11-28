@@ -30,4 +30,4 @@ Only user profiles are intended to move from the Firebase edition. The project d
 
 ## First manager sign-in
 
-The distributed Access file starts with no accounts. On its first launch, open `Metis.exe` and sign in with the manager email configured for this installation. The first manager sign-in creates that manager profile in Access and hashes the password locally; it does not contact Firebase. Technician accounts can then be created from the manager app or imported from a Firebase role-profile JSON export. The bootstrap email is restricted to the configured manager account.
+The distributed Access file starts with no accounts. On its first launch, open `Metis.exe` and enter the email and password for the local manager account. The first manager sign-in creates that manager profile in Access and hashes the password locally; it does not contact Firebase. Technician accounts can then be created from the manager app or imported from a Firebase role-profile JSON export.
