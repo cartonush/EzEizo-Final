@@ -103,6 +103,8 @@ internal sealed class DesktopWindow : Form
                     var id = message.GetProperty("id").GetString();
                     var command = message.GetProperty("command").GetString();
                     var args = message.TryGetProperty("args", out var value) ? value : default;
+                    if (command is not ("login" or "identity") && !store.IsAuthenticated)
+                        throw new UnauthorizedAccessException("יש להתחבר לפני גישה לנתונים");
                     object? result = command switch
                     {
                         "identity" => new { role = Program.Role },
