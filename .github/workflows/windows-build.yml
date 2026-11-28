@@ -50,10 +50,11 @@ jobs:
           New-Item -ItemType Directory -Path output/smoke -Force | Out-Null
           Copy-Item dist/data/EzEizo.accdb output/smoke/EzEizo.accdb
           $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
+          $env:EZEIZO_SMOKE_LOG = Join-Path (Resolve-Path output/smoke).Path 'failure.log'
           & dist/Metis.exe --smoke
-          if ($LASTEXITCODE -ne 0) { throw "Metis failed to open Access" }
+          if ($LASTEXITCODE -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed" }
           & dist/Technician.exe --smoke
-          if ($LASTEXITCODE -ne 0) { throw "Technician failed to open Access" }
+          if ($LASTEXITCODE -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed" }
       - name: Verify three-file distribution
         shell: pwsh
         run: |
