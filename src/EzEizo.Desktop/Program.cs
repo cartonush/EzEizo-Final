@@ -30,7 +30,7 @@ internal static class Program
             {
                 foreach (var path in new[] { "Metis.index.html", "mechanic.index.html", "firebase-sync.js", "local.firebase-firestore.js" })
                     using (var resource = EmbeddedAsset.Open(path))
-                        if (resource is null) throw new InvalidOperationException("Embedded asset missing: " + path);
+                        if (resource is null) throw new InvalidOperationException("Embedded asset missing: " + path + "; found: " + string.Join(", ", EmbeddedAsset.SampleNames));
                 using var test = JsonDocument.Parse("{\"status\":\"open\",\"kind\":\"smoke\"}");
                 store.Save("Forms", "smoke", test.RootElement);
                 if (store.Get("Forms", "smoke") is null) throw new InvalidOperationException("מסד הנתונים לא החזיר את טופס הבדיקה");
@@ -40,7 +40,13 @@ internal static class Program
         }
         catch (Exception error)
         {
-            if (smoke) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            if (smoke)
+            {
+                var log = Environment.GetEnvironmentVariable("EZEIZO_SMOKE_LOG");
+                if (!string.IsNullOrWhiteSpace(log)) File.WriteAllText(log, error.ToString());
+                Console.Error.WriteLine(error);
+                Environment.ExitCode = 1;
+            }
             else MessageBox.Show(error.Message, "EzEizo — הפעלה נכשלה", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -146,9 +152,14 @@ internal sealed class DesktopWindow : Form
 internal static class EmbeddedAsset
 {
     private static readonly Assembly Assembly = Assembly.GetExecutingAssembly();
+    public static IEnumerable<string> SampleNames => Assembly.GetManifestResourceNames().Take(12);
     private static readonly Dictionary<string, string> Names = Assembly.GetManifestResourceNames()
         .ToDictionary(name => name.Replace('\\', '.').Replace('/', '.'), name => name, StringComparer.OrdinalIgnoreCase);
 
-    public static Stream? Open(string relativePath) => Names.TryGetValue("EzEizo.Web." + relativePath, out var actual)
-        ? Assembly.GetManifestResourceStream(actual) : null;
+    public static Stream? Open(string relativePath)
+    {
+        if (!Names.TryGetValue("EzEizo.Web." + relativePath, out var actual))
+            actual = Names.FirstOrDefault(entry => entry.Key.EndsWith("." + relativePath, StringComparison.OrdinalIgnoreCase)).Value;
+        return actual is null ? null : Assembly.GetManifestResourceStream(actual);
+    }
 }
