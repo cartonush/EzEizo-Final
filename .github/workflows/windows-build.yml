@@ -1,0 +1,42 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, work/windows-access-port]
+  pull_request:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build both applications
+        shell: pwsh
+        run: |
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Technician -o output/technician
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Metis -o output/metis
+          New-Item -ItemType Directory -Path dist/data -Force | Out-Null
+          Copy-Item output/technician/EzEizo-Technician.exe dist/Technician.exe
+          Copy-Item output/metis/EzEizo-Metis.exe dist/Metis.exe
+      - name: Create blank Access database
+        shell: pwsh
+        run: |
+          mvn -q -f tools/db/pom.xml package
+          java -jar tools/db/target/access-template-1.0.0.jar dist/data/EzEizo.accdb
+      - name: Verify three-file distribution
+        shell: pwsh
+        run: |
+          $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('\','/') } | Sort-Object)
+          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
+          if (Compare-Object $actual $expected) { throw "Distribution must contain exactly two EXEs and one Access database" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EzEizo-Final-windows-x64
+          path: dist/
+          if-no-files-found: error
