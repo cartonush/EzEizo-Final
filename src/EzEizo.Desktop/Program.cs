@@ -18,6 +18,9 @@ internal static class Program
     {
         var smoke = args.Contains("--smoke", StringComparer.Ordinal);
         if (!smoke) ApplicationConfiguration.Initialize();
+        var smokeLog = Environment.GetEnvironmentVariable("EZEIZO_SMOKE_LOG");
+        if (smoke && !string.IsNullOrWhiteSpace(smokeLog))
+            File.WriteAllText(smokeLog, "Resources: " + string.Join(" | ", Assembly.GetExecutingAssembly().GetManifestResourceNames()) + Environment.NewLine);
         try
         {
             var database = Environment.GetEnvironmentVariable("EZEIZO_DATA_PATH");
@@ -43,7 +46,7 @@ internal static class Program
             if (smoke)
             {
                 var log = Environment.GetEnvironmentVariable("EZEIZO_SMOKE_LOG");
-                if (!string.IsNullOrWhiteSpace(log)) File.WriteAllText(log, error.ToString());
+                if (!string.IsNullOrWhiteSpace(log)) File.AppendAllText(log, error + Environment.NewLine);
                 Console.Error.WriteLine(error);
                 Environment.ExitCode = 1;
             }
