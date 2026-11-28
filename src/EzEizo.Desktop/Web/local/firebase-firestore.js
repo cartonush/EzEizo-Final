@@ -21,7 +21,7 @@ export class Timestamp {
 export const deleteField = () => DELETE;
 export const getFirestore = () => ({});
 export const doc = (dbOrCollection, table, id) => dbOrCollection?.kind === "collection"
-  ? { kind: "doc", table: dbOrCollection.table, id: crypto.randomUUID() }
+  ? { kind: "doc", table: dbOrCollection.table, id: table || crypto.randomUUID() }
   : { kind: "doc", table, id: id || crypto.randomUUID() };
 export const collection = (_db, table) => ({ kind: "collection", table });
 export const where = (field, operator, value) => ({ field, operator, value });
