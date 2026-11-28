@@ -29,6 +29,16 @@ jobs:
         run: |
           mvn -q -f tools/db/pom.xml package
           java -jar tools/db/target/access-template-1.0.0.jar dist/data/EzEizo.accdb
+      - name: Smoke test Access through both executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path output/smoke -Force | Out-Null
+          Copy-Item dist/data/EzEizo.accdb output/smoke/EzEizo.accdb
+          $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
+          & dist/Metis.exe --smoke
+          if ($LASTEXITCODE -ne 0) { throw "Metis failed to open Access" }
+          & dist/Technician.exe --smoke
+          if ($LASTEXITCODE -ne 0) { throw "Technician failed to open Access" }
       - name: Verify three-file distribution
         shell: pwsh
         run: |
