@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>גף אוויוניקה קרב</title>
+  <style>
+    :root{font-family:Arial,sans-serif;color:#183042;background:#f2f5f7}
+    body{margin:0}header{background:#11304b;color:white;padding:1.25rem 2rem}
+    main{max-width:1120px;margin:2rem auto;padding:0 1rem}
+    h1{margin:0;font-size:1.5rem}p{line-height:1.6}
+    .card{background:white;padding:1.5rem;border-radius:16px;box-shadow:0 6px 18px #1232}
+    .error{color:#a40020}
+  </style>
+</head>
+<body>
+  <header><h1>גף אוויוניקה קרב</h1></header>
+  <main><div class="card"><h2 id="role">טוען…</h2><p id="state">מתחבר לקובץ הנתונים המקומי.</p></div></main>
+  <script>
+    const pending=new Map();let nextId=0;
+    chrome.webview.addEventListener('message',event=>{
+      const {id,ok,result,error}=event.data;
+      const entry=pending.get(id);if(!entry)return;pending.delete(id);
+      if(ok)entry.resolve(result);else entry.reject(new Error(error));
+    });
+    function call(command,args={}){
+      return new Promise((resolve,reject)=>{
+        const id=String(++nextId);pending.set(id,{resolve,reject});
+        chrome.webview.postMessage({id,command,args});
+      });
+    }
+    (async()=>{
+      try{
+        const {role}=await call('identity');
+        document.querySelector('#role').textContent=role==='metis'?'מטיס':'טכנאי';
+        const forms=await call('list',{table:'Forms'});
+        document.querySelector('#state').textContent=`חיבור למסד הנתונים תקין. ${forms.length} טפסים במערכת.`;
+      }catch(error){
+        const state=document.querySelector('#state');state.className='error';state.textContent=error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

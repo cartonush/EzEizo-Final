@@ -1,0 +1,68 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build both applications
+        shell: pwsh
+        run: |
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Technician -o output/technician
+          dotnet publish src/EzEizo.Desktop/EzEizo.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Role=Metis -o output/metis
+          New-Item -ItemType Directory -Path dist/data -Force | Out-Null
+          Copy-Item output/technician/EzEizo-Technician.exe dist/Technician.exe
+          Copy-Item output/metis/EzEizo-Metis.exe dist/Metis.exe
+      - name: Create blank Access database
+        shell: pwsh
+        run: |
+          mvn -q -f tools/db/pom.xml package
+          java -jar tools/db/target/access-template-1.0.0.jar dist/data/EzEizo.accdb
+      - name: Install Microsoft 365 Access Runtime
+        shell: pwsh
+        run: |
+          $url = 'https://download.microsoft.com/download/6c1eeb25-cf8b-41d9-8d0d-cc1dbc032140/officedeploymenttool_20527-20150.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'office-deployment-tool.exe'
+          $directory = Join-Path $env:RUNNER_TEMP 'office-deployment-tool'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $extract = Start-Process -FilePath $installer -ArgumentList "/quiet /extract:$directory" -PassThru -Wait
+          if ($extract.ExitCode -ne 0) { throw "ODT extraction failed: $($extract.ExitCode)" }
+          $configuration = '<Configuration><Add OfficeClientEdition="64"><Product ID="AccessRuntimeRetail"><Language ID="en-us" /></Product></Add><Display Level="None" AcceptEULA="TRUE" /></Configuration>'
+          $configurationPath = Join-Path $directory 'access.xml'
+          Set-Content -Path $configurationPath -Value $configuration
+          $install = Start-Process -FilePath (Join-Path $directory 'setup.exe') -ArgumentList "/configure `"$configurationPath`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Access Runtime installation failed: $($install.ExitCode)" }
+      - name: Smoke test Access through both executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path output/smoke -Force | Out-Null
+          Copy-Item dist/data/EzEizo.accdb output/smoke/EzEizo.accdb
+          $env:EZEIZO_DATA_PATH = (Resolve-Path output/smoke/EzEizo.accdb).Path
+          $env:EZEIZO_SMOKE_LOG = Join-Path (Resolve-Path output/smoke).Path 'failure.log'
+          $metis = Start-Process -FilePath (Resolve-Path dist/Metis.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($metis.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Metis smoke test failed: $($metis.ExitCode)" }
+          $technician = Start-Process -FilePath (Resolve-Path dist/Technician.exe).Path -ArgumentList '--smoke' -PassThru -Wait
+          if ($technician.ExitCode -ne 0) { if (Test-Path $env:EZEIZO_SMOKE_LOG) { Get-Content $env:EZEIZO_SMOKE_LOG }; throw "Technician smoke test failed: $($technician.ExitCode)" }
+      - name: Verify three-file distribution
+        shell: pwsh
+        run: |
+          $actual = @(Get-ChildItem dist -File -Recurse | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1).Replace('\','/') } | Sort-Object)
+          $expected = @('data/EzEizo.accdb','Metis.exe','Technician.exe') | Sort-Object
+          if (Compare-Object $actual $expected) { throw "Distribution must contain exactly two EXEs and one Access database" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EzEizo-Final-windows-x64
+          path: dist/
+          if-no-files-found: error

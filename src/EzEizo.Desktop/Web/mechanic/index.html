@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b2743">
+  <meta name="description" content="דף דיגיטלי לתיעוד טיפול בתקלה במטוס">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="EzEizo טכנאי">
+  <title>גף אוויוניקה קרב | דף טיפול בתקלה</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="../styles.css?v=1.9.30">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar mechanic-topbar">
+      <img class="brand-mark manager-mark" src="../assets/emblems/avionics-combat.jpeg" alt="" aria-hidden="true">
+      <div class="brand-copy">
+        <p class="eyebrow">כנף 1 - טייסת תחזוקה</p>
+        <h1>גף אוויוניקה קרב</h1>
+        <p class="header-subtitle">משתמש מחובר: <span id="connected-user">—</span></p>
+      </div>
+      <span class="version-pill">v1.9.46</span>
+      <span class="offline-pill"><i></i> סנכרון תקלות</span>
+      <div class="header-actions"><a id="mechanic-back" class="back-to-queue" href="./" aria-label="חזרה לרשימת המשימות" hidden>→ חזרה</a></div>
+    </header>
+
+    <div id="app-skeleton" class="app-skeleton" role="status" aria-live="polite" aria-label="הדף נטען">
+      <span class="sr-only">הדף נטען…</span>
+      <div class="skeleton-nav"><span></span><span></span><span></span><span></span></div>
+      <div class="skeleton-card"><span class="skeleton-title"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span><span class="skeleton-input"></span></div>
+      <div class="skeleton-card"><span class="skeleton-title"></span><span class="skeleton-line"></span><span class="skeleton-input"></span><span class="skeleton-input"></span></div>
+    </div>
+    <main hidden>
+      <section id="technician-greeting" class="card technician-greeting" aria-live="polite"><p class="section-kicker">המשמרת שלך</p><h2 id="greeting-text">שלום</h2></section>
+      <div id="catalog-view" class="card catalog-view" hidden>
+        <div class="section-heading"><div><p class="section-kicker">מידע לצוות</p><h2>מערכות ומכלולים</h2></div><button id="close-catalog" type="button" class="secondary-button">חזרה למשימות</button></div>
+        <div class="catalog-section"><h3>כרכים</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>כרך</th><th>מערכת</th></tr></thead><tbody id="catalog-volumes"></tbody></table></div></div>
+        <div class="catalog-section"><h3>מערכות</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>כרך</th><th>מערכת</th><th>קוד מערכת</th></tr></thead><tbody id="catalog-systems"></tbody></table></div></div>
+        <div class="catalog-section"><h3>מכלולים</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>מערכת</th><th>שם מכלול</th></tr></thead><tbody id="catalog-components"></tbody></table></div></div>
+        <p class="copy-status" role="status"></p>
+      </div>
+      <a id="open-catalog" class="manager-home-tile mechanic-catalog-tile" href="#catalog"><strong>מערכות ומכלולים</strong><span>כרכים, מערכות ומכלולים לפי שיוך</span></a>
+      <section class="card queue-card" aria-labelledby="queue-title">
+        <div class="section-heading"><div><p class="section-kicker">משימות שהתקבלו</p><h2 id="queue-title">רשימת משימות</h2></div><button id="refresh-tasks" type="button" class="secondary-button">רענן משימות</button></div>
+        <p class="section-note">בחר תקלה או הטענת מפתחות פתוחה מהרשימה כדי למלא את הדף שלה.</p>
+        <p id="refresh-tasks-status" class="copy-status" role="status" aria-live="polite"></p>
+        <div id="mechanic-issues" class="issue-list"></div>
+      </section>
+      <dialog id="tool-intake-dialog" class="tool-intake-dialog" aria-labelledby="tool-intake-heading">
+        <div class="section-heading"><h2 id="tool-intake-heading">הוספת כלים לתקלה</h2><button id="close-tool-intake-dialog" type="button" class="secondary-button">סגור</button></div>
+        <p id="tool-intake-issue"></p><p>הכלים ייקלטו ברשימת התקלה רק לאחר ביקורת כניסה מלאה ושמירה בשרת.</p>
+        <p id="tool-intake-lock" class="copy-status" role="status"></p><button id="retry-tool-intake-lock" type="button" class="secondary-button" hidden>בדוק שוב</button>
+        <div class="table-wrap"><table><thead><tr><th>מספר כלי</th><th>שם כלי</th><th>הערות</th><th aria-label="פעולות"></th></tr></thead><tbody id="tool-intake-rows"></tbody></table></div>
+        <div class="signature-grid">
+          <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas id="tool-intake-technician-signature" class="signature-pad" tabindex="0" aria-label="חתימת הטכנאי בביקורת כניסה"></canvas><button id="clear-tool-intake-technician" type="button" class="clear-signature">נקה חתימה</button></div>
+          <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas id="tool-intake-inspector-signature" class="signature-pad" tabindex="0" aria-label="חתימת הבודק בביקורת כניסה"></canvas><button id="clear-tool-intake-inspector" type="button" class="clear-signature">נקה חתימה</button></div>
+          <label class="input-field">מספר אישי של הבודק<input id="tool-intake-inspector-number" type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}"></label>
+        </div>
+        <div class="create-fault-actions"><button id="save-tool-intake-dialog" type="button" class="primary-button" disabled>שמור ביקורת כניסה</button><button id="cancel-tool-intake-dialog" type="button" class="secondary-button">ביטול</button></div>
+        <p id="tool-intake-error" class="copy-status" role="alert"></p>
+      </dialog>
+      <dialog id="key-tool-intake-dialog" class="tool-intake-dialog" aria-labelledby="key-tool-intake-heading">
+        <div class="section-heading"><h2 id="key-tool-intake-heading">הוספת כלים להטענת מפתחות</h2><button id="key-close-tool-intake-dialog" type="button" class="secondary-button">סגור</button></div>
+        <p id="key-tool-intake-issue"></p><p>הכלים ייקלטו ברשימת ההטענה רק לאחר ביקורת כניסה מלאה ושמירה בשרת.</p>
+        <p id="key-tool-intake-lock" class="copy-status" role="status"></p><button id="key-retry-tool-intake-lock" type="button" class="secondary-button" hidden>בדוק שוב</button>
+        <div class="table-wrap"><table><thead><tr><th>מספר כלי</th><th>שם כלי</th><th>הערות</th><th aria-label="פעולות"></th></tr></thead><tbody id="key-tool-intake-rows"></tbody></table></div>
+        <div class="signature-grid">
+          <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas id="key-tool-intake-technician-signature" class="signature-pad" tabindex="0" aria-label="חתימת הטכנאי בביקורת כניסה"></canvas><button id="key-clear-tool-intake-technician" type="button" class="clear-signature">נקה חתימה</button></div>
+          <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas id="key-tool-intake-inspector-signature" class="signature-pad" tabindex="0" aria-label="חתימת הבודק בביקורת כניסה"></canvas><button id="key-clear-tool-intake-inspector" type="button" class="clear-signature">נקה חתימה</button></div>
+          <label class="input-field">מספר אישי של הבודק<input id="key-tool-intake-inspector-number" type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}"></label>
+        </div>
+        <div class="create-fault-actions"><button id="key-save-tool-intake-dialog" type="button" class="primary-button" disabled>שמור ביקורת כניסה</button><button id="key-cancel-tool-intake-dialog" type="button" class="secondary-button">ביטול</button></div>
+        <p id="key-tool-intake-error" class="copy-status" role="alert"></p>
+      </dialog>
+      <div id="sheet-form" hidden>
+      <div class="card sheet-save-toolbar"><button id="save-sheet" type="button" class="primary-button">שמור</button><span id="shared-save-status" role="status" aria-live="polite">שמור תחילה קליטת כלים וקשיחים, ולאחר מכן חתום על מטוס בטוח לאחזקה.</span></div>
+      <div id="closed-times" class="closed-times" hidden><div><span>שעת פתיחה</span><strong id="opened-at">—</strong></div><div><span>שעת סגירה</span><strong id="closed-at">—</strong></div></div>
+      <section class="card form-lifecycle" aria-labelledby="lifecycle-title" hidden><h2 id="lifecycle-title">היסטוריית הטופס</h2><ol id="lifecycle-events" class="lifecycle-list"></ol></section>
+      <section class="card summary-card" aria-labelledby="details-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">פרטי אירוע</p>
+            <h2 id="details-title">נתוני התקלה</h2>
+          </div>
+          <span class="step-badge">01</span>
+        </div>
+        <div class="details-grid">
+          <div class="detail-item wide"><span>מספר תקלה</span><strong data-sheet-field="serial">—</strong></div>
+          <div class="detail-item"><span>טייסת</span><strong data-sheet-field="squadron">105</strong></div>
+          <div class="detail-item"><span>דת״ק</span><strong data-sheet-field="shelter">14</strong></div>
+          <div id="workshop-detail" class="detail-item" hidden><span>מוסך</span><strong data-sheet-field="workshop"></strong></div>
+          <div class="detail-item"><span>מספר מטוס</span><strong data-sheet-field="aircraft">603</strong></div>
+          <div class="detail-item"><span>קוד מערכת</span><strong data-sheet-field="systemCode">74A</strong></div>
+          <div class="detail-item"><span>שם מערכת</span><strong data-sheet-field="systemName">מכם</strong></div>
+          <div class="detail-item wide"><span>חליפת ל״א</span><strong data-sheet-field="ewSystem">גרניט</strong></div>
+        </div>
+      </section>
+
+      <section id="dispatch-briefing" class="card" hidden>
+        <div class="section-heading"><div><p class="section-kicker">לפני שליחת המשימה</p><h2>תדריך בטיחות וניהול סיכונים</h2></div></div>
+        <p>יועבר ע"י מ"ע התקלה / משלח המשימה וייחתם על ידו.</p>
+        <div class="signature-field"><span class="field-label">חתימת משלח המשימה</span><img id="dispatcher-signature-display" class="closed-signature" alt="חתימת משלח המשימה"></div>
+      </section>
+      <section id="intake-choice" class="card" aria-labelledby="intake-title">
+        <h2 id="intake-title">קליטת כלים וקשיחים לפני תחילת העבודה</h2>
+        <p>האם לקחת איתך כלים או קשיחים?</p>
+        <label><input type="radio" name="initial-intake" value="yes"> כן</label>
+        <label><input type="radio" name="initial-intake" value="no"> לא</label>
+      </section>
+      <section id="intake-save-area" class="card intake-save-area">
+        <p id="intake-status" class="copy-status" role="status" aria-live="polite"></p>
+        <button id="intake-save" type="button" class="primary-button">שמור קליטה וביקורת כניסה</button>
+      </section>
+      <section class="card safety-card" aria-labelledby="safety-title">
+        <div class="section-heading"><div><p class="section-kicker">לפני תחילת העבודה</p><h2 id="safety-title">בדיקת בטיחות המטוס</h2></div></div>
+        <p>בדיקת המטוס בטוח לאחזקה טרם התהליך: אין קסטות מוץ / נורים וכפט"ים מורכבים על המטוס.</p>
+        <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas class="signature-pad" data-signature="safetyTechnicianSignature" aria-label="חתימת הטכנאי על בדיקת בטיחות המטוס"></canvas><button type="button" class="clear-signature" data-clear-signature="safetyTechnicianSignature">נקה חתימה</button></div>
+        <p id="safety-start-status" class="section-note" role="status" aria-live="polite"></p>
+        <button id="retry-safety-save" type="button" class="primary-button" hidden>נסה שוב לשמור את חתימת הבטיחות</button>
+      </section>
+      <dialog id="preflight-notice" class="preflight-dialog"><p>חתימת הבטיחות נשמרה. התקלה עברה לתהליך עבודה.</p><button type="button" class="primary-button" id="preflight-notice-close">אישור</button></dialog>
+
+      <section class="card descriptions-card" aria-labelledby="description-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">תיאור העבודה</p>
+            <h2 id="description-title">תקלה ותיקון</h2>
+          </div>
+          <span class="step-badge">02</span>
+        </div>
+        <label class="field-label" for="fault-description">תיאור תקלה <span class="locked-tag">נשלח מהמטיס</span></label>
+        <textarea id="fault-description" class="text-box locked" rows="3" readonly>פירוק והרכבה אנטנת מכם</textarea>
+        <label class="field-label" for="combined-notes">הערות מטיס וטכנאי <span class="edit-tag">הערות המטיס מוגנות; הטכנאי יכול להוסיף בהמשך</span></label>
+        <textarea id="combined-notes" class="text-box" rows="5" placeholder="הוסף הערות לטופס…"></textarea>
+        <fieldset class="repair-classification"><legend>אימות התקלה · בחירה אחת</legend><label><input type="checkbox" data-repair-class="verified"> אומת</label><label><input type="checkbox" data-repair-class="notVerified"> לא אומת</label><label><input type="checkbox" data-repair-class="notFault"> לא תקלה</label></fieldset>
+        <label class="field-label repair-label" for="repair-description">תיאור תיקון <span class="edit-tag">ניתן לעריכה</span></label>
+        <div class="repair-description-box"><p id="repair-class-preview" hidden></p><textarea id="repair-description" class="text-box" rows="4" placeholder="תאר את פעולות התיקון שבוצעו…" maxlength="1200"></textarea></div>
+        <div class="field-foot"><span id="save-state">נשמר אוטומטית במכשיר</span><span id="repair-count">0 / 1200</span></div>
+      </section>
+
+      <section class="card actions-card" aria-labelledby="actions-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">רשימת ביצוע</p>
+            <h2 id="actions-title">פעולות לביצוע</h2>
+          </div>
+          <span class="heading-meta"><span class="step-badge">03</span><span class="progress-count" id="action-progress">0 מתוך 12</span></span>
+        </div>
+        <p class="section-note">בפעולות 2 ו־12 בחר שעה. בפעולה 11 בחר ✓ אם בוצעה, או X אם לא נדרשה. בשאר הפעולות סמן ✓.</p>
+        <ol class="action-list" id="action-list"></ol>
+      </section>
+
+      <section class="card units-card" aria-labelledby="units-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">מעקב מכלולים</p>
+            <h2 id="units-title">יחידות שפורקו והורכבו</h2>
+          </div>
+          <span class="step-badge">04</span>
+        </div>
+        <label class="replaced-toggle" for="units-toggle">
+          <input id="units-toggle" type="checkbox">
+          <span class="custom-check" aria-hidden="true"></span>
+          <span><strong>בוצע פירוק או הרכבה של יחידות?</strong><small>סמן כדי לפתוח את טבלאות היחידות</small></span>
+        </label>
+        <div id="units-area" class="units-area" hidden>
+          <div class="unit-table-card">
+            <div class="unit-table-heading"><h3>יחידות שפורקו</h3></div>
+            <div class="table-wrap"><table><thead><tr><th>שם יחידה</th><th>מס״ד</th><th aria-label="פעולות"></th></tr></thead><tbody id="removed-rows"></tbody></table></div>
+          </div>
+          <div class="unit-table-card">
+            <div class="unit-table-heading"><h3>יחידות שהורכבו</h3></div>
+            <div class="table-wrap"><table><thead><tr><th>שם יחידה</th><th>מס״ד</th><th aria-label="פעולות"></th></tr></thead><tbody id="installed-rows"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card constants-card" aria-labelledby="constants-title">
+        <div class="section-heading">
+          <div><p class="section-kicker">נתוני מערכת</p><h2 id="constants-title">קבועים</h2></div>
+          <span class="step-badge">i</span>
+        </div>
+        <label class="replaced-toggle" for="constants-toggle">
+          <input id="constants-toggle" type="checkbox" data-toggle-state="constantsEnabled" data-target="constants-area">
+          <span class="custom-check" aria-hidden="true"></span>
+          <span><strong>הצג קבועים</strong><small>הערכים מוצגים לקריאה בלבד</small></span>
+        </label>
+        <div id="constants-area" class="conditional-area" hidden>
+          <div id="constants-grid" class="constants-grid"></div>
+        </div>
+      </section>
+
+      <section class="card tools-card" aria-labelledby="tools-title">
+        <div class="section-heading">
+          <div><p class="section-kicker">ציוד וביקורות</p><h2 id="tools-title">כלים</h2></div>
+          <span class="step-badge">05</span>
+        </div>
+        <label class="replaced-toggle" for="tools-toggle">
+          <input id="tools-toggle" type="checkbox" data-toggle-state="toolsEnabled" data-target="tools-area">
+          <span class="custom-check" aria-hidden="true"></span>
+          <span><strong>תיעוד כלים</strong><small>סמן כדי לפתוח את טבלת הכלים והביקורות</small></span>
+        </label>
+        <div id="tools-area" class="conditional-area" hidden>
+          <div class="unit-table-card wide-table">
+            <div class="unit-table-heading"><h3>כלים</h3></div>
+            <div class="table-wrap"><table><thead><tr><th>מספר כלי</th><th>שם כלי</th><th>הערות</th><th aria-label="פעולות"></th></tr></thead><tbody id="tools-rows"></tbody></table></div>
+          </div>
+          <div class="inspection-checks">
+            <label class="replaced-toggle sub-toggle" for="entry-check">
+              <input id="entry-check" type="checkbox" data-toggle-state="entryEnabled" data-target="entry-fields">
+              <span class="custom-check" aria-hidden="true"></span>
+              <span><strong>ביקורת כניסה</strong><small>סמן כדי למלא חתימות ומספר אישי</small></span>
+            </label>
+            <div id="entry-fields" class="signature-grid" hidden>
+              <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas class="signature-pad" data-signature="entryTechnicianSignature" aria-label="חתימת הטכנאי בביקורת כניסה"></canvas><button type="button" class="clear-signature" data-clear-signature="entryTechnicianSignature">נקה חתימה</button></div>
+              <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas class="signature-pad" data-signature="entryInspectorSignature" aria-label="חתימת הבודק בביקורת כניסה"></canvas><button type="button" class="clear-signature" data-clear-signature="entryInspectorSignature">נקה חתימה</button></div>
+              <label class="input-field">מספר אישי של הבודק<input type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}" data-state-field="entryInspectorNumber"></label>
+            </div>
+            <p id="entry-inspection-status" class="section-note" role="status" aria-live="polite"></p>
+            <label class="replaced-toggle sub-toggle" for="interim-check">
+              <input id="interim-check" type="checkbox" data-toggle-state="interimEnabled" data-target="interim-fields">
+              <span class="custom-check" aria-hidden="true"></span>
+              <span><strong>ביקורת במהלך העבודה</strong><small>סמן כדי למלא חתימות</small></span>
+            </label>
+            <div id="interim-fields" class="signature-grid" hidden>
+              <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas class="signature-pad" data-signature="interimTechnicianSignature" aria-label="חתימת הטכנאי"></canvas><button type="button" class="clear-signature" data-clear-signature="interimTechnicianSignature">נקה חתימה</button></div>
+              <label class="input-field">מספר אישי של הבודק<input type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}" data-state-field="interimInspectorNumber"></label>
+              <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas class="signature-pad" data-signature="interimInspectorSignature" aria-label="חתימת הבודק"></canvas><button type="button" class="clear-signature" data-clear-signature="interimInspectorSignature">נקה חתימה</button></div>
+              <div class="named-signature"><label class="input-field">שם פ.כלים / מ״ע<input type="text" data-state-field="interimToolsName"></label><div class="signature-field"><span class="field-label">חתימת פ.כלים / מ״ע</span><canvas class="signature-pad" data-signature="interimToolsSignature" aria-label="חתימת פ.כלים או מ״ע"></canvas><button type="button" class="clear-signature" data-clear-signature="interimToolsSignature">נקה חתימה</button></div></div>
+            </div>
+            <label class="replaced-toggle sub-toggle" for="final-check">
+              <input id="final-check" type="checkbox" data-toggle-state="finalEnabled" data-target="final-fields">
+              <span class="custom-check" aria-hidden="true"></span>
+              <span><strong>ביקורת בסיום העבודה</strong><small>סמן כדי למלא חתימות ושעת עזיבה</small></span>
+            </label>
+            <div id="final-fields" class="signature-grid" hidden>
+              <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas class="signature-pad" data-signature="finalTechnicianSignature" aria-label="חתימת הטכנאי בסיום"></canvas><button type="button" class="clear-signature" data-clear-signature="finalTechnicianSignature">נקה חתימה</button></div>
+              <label class="input-field">מספר אישי של הבודק<input type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}" data-state-field="finalInspectorNumber"></label>
+              <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas class="signature-pad" data-signature="finalInspectorSignature" aria-label="חתימת הבודק בסיום"></canvas><button type="button" class="clear-signature" data-clear-signature="finalInspectorSignature">נקה חתימה</button></div>
+              <div class="named-signature"><label class="input-field">שם ר״צ / מ״ע<input type="text" data-state-field="finalLeadName"></label><div class="signature-field"><span class="field-label">חתימת ר״צ / מ״ע</span><canvas class="signature-pad" data-signature="finalLeadSignature" aria-label="חתימת ר״צ או מ״ע"></canvas><button type="button" class="clear-signature" data-clear-signature="finalLeadSignature">נקה חתימה</button></div></div>
+              <label class="input-field">שעת עזיבה<input type="time" step="60" data-state-field="departureTime"></label>
+            </div>
+          </div>
+        </div>
+        <button id="add-tools-link" type="button" class="secondary-button" hidden>הוסף כלי חדש</button>
+        <div id="tool-intake-history" class="section-note"></div>
+      </section>
+
+      <section id="late-tools" class="card" hidden>
+        <div class="section-heading"><h2>קליטת כלים נוספים</h2><button id="cancel-late-tools" type="button" class="secondary-button">חזרה לתקלה</button></div>
+        <p>הכלים יופיעו בטופס רק אחרי השלמת ביקורת כניסה ושמירה בשרת.</p>
+        <div class="table-wrap"><table><thead><tr><th>מספר כלי</th><th>שם כלי</th><th>הערות</th><th aria-label="פעולות"></th></tr></thead><tbody id="late-tool-rows"></tbody></table></div>
+        <div class="signature-grid">
+          <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas id="late-technician-signature" class="signature-pad" aria-label="חתימת טכנאי על כלים נוספים"></canvas><button id="clear-late-technician" type="button" class="clear-signature">נקה חתימה</button></div>
+          <div class="signature-field"><span class="field-label">חתימת הבודק</span><canvas id="late-inspector-signature" class="signature-pad" aria-label="חתימת בודק על כלים נוספים"></canvas><button id="clear-late-inspector" type="button" class="clear-signature">נקה חתימה</button></div>
+          <label class="input-field">מספר אישי של הבודק<input id="late-inspector-number" type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}"></label>
+        </div>
+        <button id="save-late-tools" type="button" class="primary-button">שמור ביקורת כניסה לכלים החדשים</button>
+        <p id="late-tools-status" class="copy-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card parts-card" aria-labelledby="taken-title">
+        <div class="section-heading">
+          <div><p class="section-kicker">תיעוד חומרים</p><h2 id="taken-title">קשיחים שנלקחו</h2></div>
+          <span class="step-badge">06</span>
+        </div>
+        <label class="replaced-toggle" for="taken-toggle">
+          <input id="taken-toggle" type="checkbox" data-toggle-state="takenEnabled" data-target="taken-area">
+          <span class="custom-check" aria-hidden="true"></span>
+          <span><strong>תיעוד קשיחים שנלקחו</strong><small>סמן כדי לפתוח טבלה ופרטי חתימה</small></span>
+        </label>
+        <div id="taken-area" class="conditional-area" hidden>
+          <div class="unit-table-card wide-table">
+            <div class="unit-table-heading"><h3>קשיחים שנלקחו</h3></div>
+            <div class="table-wrap"><table><thead><tr><th>תיאור קשיח / נצרך</th><th>הוסר מרכיב / אזור</th><th>כמות בכניסה</th><th>כמות ביציאה</th><th>הערות</th><th aria-label="פעולות"></th></tr></thead><tbody id="taken-rows"></tbody></table></div>
+          </div>
+          <div class="signature-grid taken-signature-grid">
+            <label class="input-field">שם מלא<input type="text" data-state-field="takenFullName" autocomplete="name"></label>
+            <label class="input-field">מספר אישי<input type="text" inputmode="numeric" maxlength="7" pattern="[1-9][0-9]{6}" data-state-field="takenPersonalNumber"></label>
+            <label class="input-field">דרגה<input type="text" data-state-field="takenRank"></label>
+            <div class="signature-field"><span class="field-label">חתימה</span><canvas class="signature-pad" data-signature="takenSignature" aria-label="חתימה על קשיחים שנלקחו"></canvas><button type="button" class="clear-signature" data-clear-signature="takenSignature">נקה חתימה</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card parts-card" aria-labelledby="rejected-title">
+        <div class="section-heading">
+          <div><p class="section-kicker">תיעוד חומרים</p><h2 id="rejected-title">קשיחים שנפסלו</h2></div>
+          <span class="step-badge">07</span>
+        </div>
+        <label class="replaced-toggle" for="rejected-toggle">
+          <input id="rejected-toggle" type="checkbox" data-toggle-state="rejectedEnabled" data-target="rejected-area">
+          <span class="custom-check" aria-hidden="true"></span>
+          <span><strong>תיעוד קשיחים שנפסלו</strong><small>סמן כדי לפתוח את הטבלה</small></span>
+        </label>
+        <div id="rejected-area" class="conditional-area" hidden>
+          <div class="unit-table-card wide-table">
+            <div class="unit-table-heading"><h3>קשיחים שנפסלו</h3></div>
+            <div class="table-wrap"><table><thead><tr><th>תיאור הקשיח</th><th>כמות</th><th>מסחא</th><th>סיבת הפסילה</th><th aria-label="פעולות"></th></tr></thead><tbody id="rejected-rows"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card close-card" aria-labelledby="close-title">
+        <div class="section-heading"><div><p class="section-kicker">סיום עבודה</p><h2 id="close-title">הצהרת הטכנאי</h2></div></div>
+        <p>הנני מאשר שכל הפרטים הרשומים שלמים נכונים ומדוייקים.</p>
+        <p>הנני מאשר שעדכנתי במערכות הממוכנות / בספר המטוס את מספרי המכשירים שפורקו והורכבו.</p>
+        <p>הנני מאשר שהעברתי את המכשירים התקולים בצירוף תגי בר־תיקון מלאים.</p>
+        <p>הדף הוא בלשון זכר אך מתייחס לשני המינים.</p>
+        <div class="signature-field"><span class="field-label">חתימת הטכנאי</span><canvas class="signature-pad" data-signature="technicianDeclarationSignature" aria-label="חתימת הטכנאי על הצהרת סיום"></canvas><button type="button" class="clear-signature" data-clear-signature="technicianDeclarationSignature">נקה חתימה</button></div>
+        <p id="close-message" class="section-note" role="status" aria-live="polite">חתום על ההצהרה, בדוק את הפרטים ולחץ על ״העבר לבדיקת בודק הדף״. שדות החובה ייבדקו לפני השליחה.</p>
+        <button id="close-sheet" type="button" class="primary-button">העבר לבדיקת בודק הדף</button>
+      </section>
+      <div class="card sheet-save-toolbar sheet-save-bottom"><button id="save-sheet-bottom" type="button" class="primary-button">שמור טיוטה</button><span id="shared-save-status-bottom" role="status" aria-live="polite">שמור את העבודה כדי להמשיך מכל מכשיר בצוות.</span></div>
+      <footer class="footer-note"><span class="shield-icon" aria-hidden="true">✓</span><span>טיוטה נשמרת במכשיר; הסגירה נשלחת למסד המשותף</span></footer>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="../app.js?v=1.9.46"></script>
+</body>
+</html>
