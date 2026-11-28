@@ -19,7 +19,10 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         try
         {
-            var database = Path.Combine(AppContext.BaseDirectory, "data", "EzEizo.accdb");
+            var database = Environment.GetEnvironmentVariable("EZEIZO_DATA_PATH");
+            if (string.IsNullOrWhiteSpace(database))
+                database = Path.Combine(AppContext.BaseDirectory, "data", "EzEizo.accdb");
+            database = Path.GetFullPath(database);
             using var store = new AccessStore(database);
             store.VerifyAndInitialize();
             Application.Run(new DesktopWindow(store));
@@ -95,6 +98,13 @@ internal sealed class DesktopWindow : Form
                         "list" => store.List(args.GetProperty("table").GetString()!),
                         "get" => store.Get(args.GetProperty("table").GetString()!, args.GetProperty("id").GetString()!),
                         "save" => store.Save(args.GetProperty("table").GetString()!, args.GetProperty("id").GetString()!, args.GetProperty("payload")),
+                        "batch" => store.Batch(args),
+                        "login" => store.Login(args.GetProperty("email").GetString()!, args.GetProperty("password").GetString()!),
+                        "registerUser" => store.RegisterUser(args.GetProperty("email").GetString()!, args.GetProperty("password").GetString()!),
+                        "resetPassword" => store.ResetPassword(args.GetProperty("uid").GetString()!),
+                        "changePassword" => store.ChangePassword(args.GetProperty("password").GetString()!),
+                        "deleteUser" => store.DeleteUser(args.GetProperty("uid").GetString()!),
+                        "logout" => store.Logout(),
                         "transition" => store.Transition(args),
                         _ => throw new InvalidOperationException("פעולה לא מוכרת")
                     };
@@ -109,7 +119,7 @@ internal sealed class DesktopWindow : Form
                 }
                 await Task.CompletedTask;
             };
-            core.Navigate(Origin + "/index.html");
+            core.Navigate(Origin + (Program.Role == "metis" ? "/Metis/index.html" : "/mechanic/index.html"));
         }
         catch (Exception error)
         {
