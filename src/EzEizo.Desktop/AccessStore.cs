@@ -24,7 +24,7 @@ internal sealed class AccessStore : IDisposable
 
     private OleDbConnection Connect()
     {
-        var connection = new OleDbConnection($"Provider=Microsoft.ACE.OLEDB.16.0;Data Source={databasePath};Persist Security Info=False;");
+        var connection = new OleDbConnection($"Provider=Microsoft.ACE.OLEDB.12.0;Data Source={databasePath};Persist Security Info=False;");
         connection.Open();
         return connection;
     }
