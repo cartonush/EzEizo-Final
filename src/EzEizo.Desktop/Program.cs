@@ -1,0 +1,121 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace EzEizo.Desktop;
+
+internal static class Program
+{
+#if ROLE_Metis
+    internal const string Role = "metis";
+#else
+    internal const string Role = "technician";
+#endif
+
+    [STAThread]
+    private static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        try
+        {
+            var database = Path.Combine(AppContext.BaseDirectory, "data", "EzEizo.accdb");
+            using var store = new AccessStore(database);
+            store.VerifyAndInitialize();
+            Application.Run(new DesktopWindow(store));
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(error.Message, "EzEizo — הפעלה נכשלה", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+}
+
+internal sealed class DesktopWindow : Form
+{
+    private const string Origin = "https://ezeizo.local";
+    private readonly AccessStore store;
+    private readonly WebView2 browser = new() { Dock = DockStyle.Fill };
+
+    public DesktopWindow(AccessStore store)
+    {
+        this.store = store;
+        Text = Program.Role == "metis" ? "EzEizo — מטיס" : "EzEizo — טכנאי";
+        StartPosition = FormStartPosition.CenterScreen;
+        WindowState = FormWindowState.Maximized;
+        MinimumSize = new Size(960, 640);
+        Controls.Add(browser);
+        Shown += async (_, _) => await InitializeBrowser();
+    }
+
+    private async Task InitializeBrowser()
+    {
+        try
+        {
+            await browser.EnsureCoreWebView2Async();
+            var core = browser.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.AddWebResourceRequestedFilter(Origin + "/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (_, e) =>
+            {
+                var path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+                if (path.Length == 0) path = "index.html";
+                if (path.Contains("..", StringComparison.Ordinal) || path.Contains('\\'))
+                {
+                    e.Response = core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+                    return;
+                }
+                var resource = "EzEizo.Web." + path.Replace('/', '.');
+                var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource);
+                var mime = Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8",
+                    ".css" => "text/css; charset=utf-8", ".svg" => "image/svg+xml",
+                    ".png" => "image/png", ".jpeg" or ".jpg" => "image/jpeg",
+                    ".pdf" => "application/pdf", _ => "application/octet-stream"
+                };
+                e.Response = core.Environment.CreateWebResourceResponse(stream, stream == null ? 404 : 200,
+                    stream == null ? "Not Found" : "OK", "Content-Type: " + mime);
+            };
+            core.WebMessageReceived += async (_, e) =>
+            {
+                // Only the embedded application origin may invoke database operations.
+                if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || source.GetLeftPart(UriPartial.Authority) != Origin) return;
+                try
+                {
+                    using var request = JsonDocument.Parse(e.WebMessageAsJson);
+                    var message = request.RootElement;
+                    var id = message.GetProperty("id").GetString();
+                    var command = message.GetProperty("command").GetString();
+                    var args = message.TryGetProperty("args", out var value) ? value : default;
+                    object? result = command switch
+                    {
+                        "identity" => new { role = Program.Role },
+                        "list" => store.List(args.GetProperty("table").GetString()!),
+                        "get" => store.Get(args.GetProperty("table").GetString()!, args.GetProperty("id").GetString()!),
+                        "save" => store.Save(args.GetProperty("table").GetString()!, args.GetProperty("id").GetString()!, args.GetProperty("payload")),
+                        "transition" => store.Transition(args),
+                        _ => throw new InvalidOperationException("פעולה לא מוכרת")
+                    };
+                    core.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, ok = true, result }));
+                }
+                catch (Exception error)
+                {
+                    // Do not send stack traces or connection strings into the webpage.
+                    using var failed = JsonDocument.Parse(e.WebMessageAsJson);
+                    var id = failed.RootElement.TryGetProperty("id", out var value) ? value.GetString() : null;
+                    core.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, ok = false, error = error.Message }));
+                }
+                await Task.CompletedTask;
+            };
+            core.Navigate(Origin + "/index.html");
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show("נדרש Microsoft Edge WebView2 Runtime כדי להציג את האפליקציה.\n" + error.Message,
+                "EzEizo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+        }
+    }
+}
