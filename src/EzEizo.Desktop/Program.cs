@@ -14,9 +14,10 @@ internal static class Program
 #endif
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        var smoke = args.Contains("--smoke", StringComparer.Ordinal);
+        if (!smoke) ApplicationConfiguration.Initialize();
         try
         {
             var database = Environment.GetEnvironmentVariable("EZEIZO_DATA_PATH");
@@ -25,11 +26,19 @@ internal static class Program
             database = Path.GetFullPath(database);
             using var store = new AccessStore(database);
             store.VerifyAndInitialize();
+            if (smoke)
+            {
+                using var test = JsonDocument.Parse("{\"status\":\"open\",\"kind\":\"smoke\"}");
+                store.Save("Forms", "smoke", test.RootElement);
+                if (store.Get("Forms", "smoke") is null) throw new InvalidOperationException("מסד הנתונים לא החזיר את טופס הבדיקה");
+                return;
+            }
             Application.Run(new DesktopWindow(store));
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "EzEizo — הפעלה נכשלה", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (smoke) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            else MessageBox.Show(error.Message, "EzEizo — הפעלה נכשלה", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }
