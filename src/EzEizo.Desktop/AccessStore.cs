@@ -42,7 +42,7 @@ internal sealed class AccessStore : IDisposable
             foreach (var table in Tables.Where(t => !existing.Contains(t)))
             {
                 using var command = connection.CreateCommand();
-                command.CommandText = $"CREATE TABLE [{table}] ([ID] TEXT(100) NOT NULL, [Payload] MEMO, [UpdatedAt] DATETIME, CONSTRAINT [PK_{table}] PRIMARY KEY ([ID]))";
+                command.CommandText = $"CREATE TABLE [{table}] ([ID] TEXT(100) NOT NULL, [Payload] MEMO, [UpdatedAt] DATETIME, [Version] TEXT(36), CONSTRAINT [PK_{table}] PRIMARY KEY ([ID]))";
                 command.ExecuteNonQuery();
             }
         }
@@ -63,12 +63,12 @@ internal sealed class AccessStore : IDisposable
     {
         table = CheckTable(table);
         using var connection = Connect();
-        using var command = new OleDbCommand($"SELECT [ID], [Payload], [UpdatedAt] FROM [{table}]", connection);
+        using var command = new OleDbCommand($"SELECT [ID], [Payload], [Version] FROM [{table}]", connection);
         using var reader = command.ExecuteReader();
         var result = new List<object>();
         while (reader.Read())
             result.Add(new { id = reader.GetString(0), payload = JsonDocument.Parse(reader.GetString(1)).RootElement.Clone(),
-                updatedAt = DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc).ToString("O") });
+                updatedAt = reader.GetString(2) });
         return result.ToArray();
     }
 
@@ -76,12 +76,12 @@ internal sealed class AccessStore : IDisposable
     {
         table = CheckTable(table);
         using var connection = Connect();
-        using var command = new OleDbCommand($"SELECT [Payload], [UpdatedAt] FROM [{table}] WHERE [ID] = ?", connection);
+        using var command = new OleDbCommand($"SELECT [Payload], [Version] FROM [{table}] WHERE [ID] = ?", connection);
         command.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
         return new { id, payload = JsonDocument.Parse(reader.GetString(0)).RootElement.Clone(),
-            updatedAt = DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc).ToString("O") };
+            updatedAt = reader.GetString(1) };
     }
 
     public object Save(string table, string id, JsonElement payload)
@@ -96,18 +96,20 @@ internal sealed class AccessStore : IDisposable
             if (Program.Role == "technician" && table is not ("FormNotes" or "Forms" or "FormEvents" or "Issues" or "KeyLoads" or "EditLocks"))
                 throw new UnauthorizedAccessException("הטכנאי אינו מורשה לעדכן טבלה זו");
             if (table is "Forms" or "Issues" or "KeyLoads") ValidateFormChange(connection, transaction, table, id, payload);
-            using var update = new OleDbCommand($"UPDATE [{table}] SET [Payload] = ?, [UpdatedAt] = ? WHERE [ID] = ?", connection, transaction);
+            using var update = new OleDbCommand($"UPDATE [{table}] SET [Payload] = ?, [UpdatedAt] = ?, [Version] = ? WHERE [ID] = ?", connection, transaction);
             update.Parameters.Add("@payload", OleDbType.LongVarWChar).Value = payload.GetRawText();
             update.Parameters.Add("@at", OleDbType.Date).Value = DateTime.UtcNow;
+            update.Parameters.Add("@version", OleDbType.VarWChar).Value = Guid.NewGuid().ToString("N");
             update.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
             if (update.ExecuteNonQuery() == 0)
             {
                 if (Program.Role == "technician" && table is "Forms" or "Issues" or "KeyLoads")
                     throw new UnauthorizedAccessException("רק המטיס יכול לפתוח טופס חדש");
-                using var insert = new OleDbCommand($"INSERT INTO [{table}] ([ID], [Payload], [UpdatedAt]) VALUES (?, ?, ?)", connection, transaction);
+                using var insert = new OleDbCommand($"INSERT INTO [{table}] ([ID], [Payload], [UpdatedAt], [Version]) VALUES (?, ?, ?, ?)", connection, transaction);
                 insert.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
                 insert.Parameters.Add("@payload", OleDbType.LongVarWChar).Value = payload.GetRawText();
                 insert.Parameters.Add("@at", OleDbType.Date).Value = DateTime.UtcNow;
+                insert.Parameters.Add("@version", OleDbType.VarWChar).Value = Guid.NewGuid().ToString("N");
                 insert.ExecuteNonQuery();
             }
             transaction.Commit();
@@ -147,12 +149,12 @@ internal sealed class AccessStore : IDisposable
             {
                 var table = CheckTable(read.GetProperty("table").GetString());
                 var id = read.GetProperty("id").GetString();
-                using var command = new OleDbCommand($"SELECT [UpdatedAt] FROM [{table}] WHERE [ID] = ?", connection, transaction);
+                using var command = new OleDbCommand($"SELECT [Version] FROM [{table}] WHERE [ID] = ?", connection, transaction);
                 command.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
                 var found = command.ExecuteScalar();
                 var expected = read.TryGetProperty("updatedAt", out var version) && version.ValueKind == JsonValueKind.String ? version.GetString() : null;
                 if (found == null && expected != null || found != null && expected == null ||
-                    found != null && expected != null && DateTime.SpecifyKind((DateTime)found, DateTimeKind.Utc).ToString("O") != expected)
+                    found != null && expected != null && (string)found != expected)
                     throw new InvalidOperationException("הנתונים השתנו במחשב אחר. רענן ונסה שוב.");
             }
             foreach (var write in writes)
@@ -171,18 +173,20 @@ internal sealed class AccessStore : IDisposable
                 }
                 var payload = write.GetProperty("payload");
                 if (table is "Issues" or "KeyLoads") ValidateFormChange(connection, transaction, table, id, payload);
-                using var update = new OleDbCommand($"UPDATE [{table}] SET [Payload] = ?, [UpdatedAt] = ? WHERE [ID] = ?", connection, transaction);
+                using var update = new OleDbCommand($"UPDATE [{table}] SET [Payload] = ?, [UpdatedAt] = ?, [Version] = ? WHERE [ID] = ?", connection, transaction);
                 update.Parameters.Add("@payload", OleDbType.LongVarWChar).Value = payload.GetRawText();
                 update.Parameters.Add("@at", OleDbType.Date).Value = DateTime.UtcNow;
+                update.Parameters.Add("@version", OleDbType.VarWChar).Value = Guid.NewGuid().ToString("N");
                 update.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
                 if (update.ExecuteNonQuery() == 0)
                 {
                     if (Program.Role == "technician" && table is "Issues" or "KeyLoads")
                         throw new UnauthorizedAccessException("רק המטיס יכול לפתוח טופס חדש");
-                    using var insert = new OleDbCommand($"INSERT INTO [{table}] ([ID], [Payload], [UpdatedAt]) VALUES (?, ?, ?)", connection, transaction);
+                    using var insert = new OleDbCommand($"INSERT INTO [{table}] ([ID], [Payload], [UpdatedAt], [Version]) VALUES (?, ?, ?, ?)", connection, transaction);
                     insert.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
                     insert.Parameters.Add("@payload", OleDbType.LongVarWChar).Value = payload.GetRawText();
                     insert.Parameters.Add("@at", OleDbType.Date).Value = DateTime.UtcNow;
+                    insert.Parameters.Add("@version", OleDbType.VarWChar).Value = Guid.NewGuid().ToString("N");
                     insert.ExecuteNonQuery();
                 }
             }
@@ -343,9 +347,10 @@ internal sealed class AccessStore : IDisposable
                 throw new InvalidOperationException("חסרה חתימת בטיחות מטוס");
             data["status"] = JsonSerializer.SerializeToElement(target);
             data["updatedAt"] = JsonSerializer.SerializeToElement(DateTime.UtcNow.ToString("O"));
-            using var update = new OleDbCommand("UPDATE [Forms] SET [Payload] = ?, [UpdatedAt] = ? WHERE [ID] = ?", connection, transaction);
+            using var update = new OleDbCommand("UPDATE [Forms] SET [Payload] = ?, [UpdatedAt] = ?, [Version] = ? WHERE [ID] = ?", connection, transaction);
             update.Parameters.Add("@payload", OleDbType.LongVarWChar).Value = JsonSerializer.Serialize(data);
             update.Parameters.Add("@at", OleDbType.Date).Value = DateTime.UtcNow;
+            update.Parameters.Add("@version", OleDbType.VarWChar).Value = Guid.NewGuid().ToString("N");
             update.Parameters.Add("@id", OleDbType.VarWChar).Value = id;
             update.ExecuteNonQuery();
             transaction.Commit();
